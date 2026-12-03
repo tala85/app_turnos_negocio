@@ -383,17 +383,48 @@ export default function PlataformaPage() {
 
       {/* FOOTER */}
       <footer className="border-t border-gray-100 py-12 bg-white">
-        <div className="mx-auto max-w-6xl px-6 flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex items-center gap-2 font-bold text-gray-900">
-            <span className="text-xl">💅</span>
-            <span>TurnosPro</span>
+        <div className="mx-auto max-w-6xl px-6">
+          <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-6">
+            <div className="flex items-center gap-2 font-bold text-gray-900">
+              <span className="text-xl">💅</span>
+              <span>TurnosPro</span>
+            </div>
+            <p className="text-sm text-gray-500 text-center md:text-right">
+              © {new Date().getFullYear()} TurnosPro. Sistema de reservas para
+              estudios de belleza.
+              <br />
+              Hecho con ❤️ en Posadas, Misiones, Argentina.
+            </p>
           </div>
-          <p className="text-sm text-gray-500 text-center md:text-right">
-            © {new Date().getFullYear()} TurnosPro. Sistema de reservas para
-            estudios de belleza.
-            <br />
-            Hecho con ❤️ en Posadas, Misiones, Argentina.
-          </p>
+
+          {/* Links legales y administrativos */}
+          <div className="border-t border-gray-100 pt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-gray-500">
+            <Link
+              href="/politica"
+              className="hover:text-gray-700 transition-colors"
+            >
+              Política de Privacidad
+            </Link>
+            <Link
+              href="/terminos"
+              className="hover:text-gray-700 transition-colors"
+            >
+              Términos y Condiciones
+            </Link>
+            <Link
+              href="/contacto"
+              className="hover:text-gray-700 transition-colors"
+            >
+              Contacto
+            </Link>
+            <Link
+              href="/super-admin/login"
+              className="hover:text-gray-700 transition-colors"
+              title="Acceso operadores"
+            >
+              🔒
+            </Link>
+          </div>
         </div>
       </footer>
     </div>
