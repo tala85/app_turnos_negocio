@@ -415,7 +415,7 @@ export default function PlataformaPage() {
               href="/contacto"
               className="hover:text-gray-700 transition-colors"
             >
-              Contacto
+              Desarrollador 
             </Link>
             <Link
               href="/super-admin/login"
