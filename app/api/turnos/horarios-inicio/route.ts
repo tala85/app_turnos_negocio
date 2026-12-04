@@ -15,10 +15,9 @@ export async function GET(req: Request) {
   }
 
   try {
-    // ✅ Parsear la fecha como UTC medianoche (no como hora local)
     const [y, m, d] = fecha.split("-").map(Number);
-    const diaSemana = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // ← getUTCDay, no getDay
-    const fechaStr = fecha; // ya es YYYY-MM-DD
+    const diaSemana = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const fechaStr = fecha;
 
     // 1. Obtener horarios configurados
     const { data: horariosData } = await adminDb
@@ -48,8 +47,36 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, horarios: [] });
     }
 
-    // 4. Generar slots disponibles dentro de los horarios
+    // 4. ✅ NUEVO: Traer TODOS los turnos de ese día para verificar disponibilidad
+    const inicioDia = new Date(Date.UTC(y, m - 1, d, 0, 0, 0));
+    const finDia = new Date(Date.UTC(y, m - 1, d + 1, 0, 0, 0));
+
+    const { data: turnosDelDia } = await adminDb
+      .from("turnos")
+      .select("inicio, estado, bloqueo_hasta")
+      .eq("estudio_id", estudioId)
+      .gte("inicio", inicioDia.toISOString())
+      .lt("inicio", finDia.toISOString());
+
+    // Construir un Set con los inicios de slots que están REALMENTE libres
+    const ahora = new Date();
+    const slotsLibres = new Set<string>();
+
+    for (const turno of turnosDelDia || []) {
+      const estaLibre =
+        turno.estado === "libre" ||
+        (turno.estado === "bloqueado" &&
+          turno.bloqueo_hasta &&
+          new Date(turno.bloqueo_hasta) < ahora);
+
+      if (estaLibre) {
+        slotsLibres.add(new Date(turno.inicio).toISOString());
+      }
+    }
+
+    // 5. Generar candidatos y FILTRAR los que no tienen todos los slots libres
     const duracion = parseInt(duracionMin);
+    const slotsNecesarios = Math.ceil(duracion / 30);
     const slotsDisponibles: {
       inicio: string;
       fin: string;
@@ -73,7 +100,6 @@ export async function GET(req: Request) {
         const horaFinSlot = Math.floor((minutos + duracion) / 60);
         const minFinSlot = (minutos + duracion) % 60;
 
-        // ✅ Construir en UTC explícito (naive-UTC: la hora local se guarda como Z)
         const inicioISO = new Date(
           Date.UTC(y, m - 1, d, horaInicio, minInicio, 0),
         );
@@ -81,11 +107,25 @@ export async function GET(req: Request) {
           Date.UTC(y, m - 1, d, horaFinSlot, minFinSlot, 0),
         );
 
-        slotsDisponibles.push({
-          inicio: inicioISO.toISOString(),
-          fin: finISO.toISOString(),
-          slots_necesarios: Math.ceil(duracion / 30),
-        });
+        // ✅ VERIFICAR: ¿todos los slots consecutivos están libres?
+        let todosLibres = true;
+        for (let s = 0; s < slotsNecesarios; s++) {
+          const slotInicio = new Date(
+            inicioISO.getTime() + s * 30 * 60 * 1000,
+          );
+          if (!slotsLibres.has(slotInicio.toISOString())) {
+            todosLibres = false;
+            break;
+          }
+        }
+
+        if (todosLibres) {
+          slotsDisponibles.push({
+            inicio: inicioISO.toISOString(),
+            fin: finISO.toISOString(),
+            slots_necesarios: slotsNecesarios,
+          });
+        }
       }
     }
 

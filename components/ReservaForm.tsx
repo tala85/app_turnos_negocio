@@ -6,6 +6,7 @@ import ListaServicios from "./servicios/ListaServicios";
 import Calendario from "./turnos/Calendario";
 import FormCliente from "./cliente/FormCliente";
 import ResumenReserva from "./resumen/ResumenReserva";
+import SolicitudTurno from "./SolicitudTurno";
 
 type Props = {
   estudioId: string;
@@ -399,9 +400,19 @@ export default function ReservaForm({
                     })}
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-500 text-center py-4">
-                    😔 No hay horarios disponibles para esta fecha
-                  </p>
+                  <div className="space-y-4">
+                    <p className="text-sm text-gray-500 text-center py-2">
+                      😔 No hay horarios disponibles para esta fecha
+                    </p>
+                    <SolicitudTurno
+                      estudioId={estudioId}
+                      servicioIds={serviciosElegidos}
+                      comboIds={combosElegidos}
+                      cliente={cliente}
+                      colores={colores}
+                      onExito={() => {}}
+                    />
+                  </div>
                 )}
               </div>
             )}

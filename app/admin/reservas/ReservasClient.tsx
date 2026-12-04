@@ -346,13 +346,31 @@ export default function ReservasClient({
     overrides[r.id] ? { ...r, estado: overrides[r.id] } : r,
   );
 
+  // ✅ NUEVO: pestañas Activas / Historial
+  const [vista, setVista] = useState<"activas" | "historial">("activas");
+
+  const ahora = new Date();
+  const inicioHoy = new Date(
+    ahora.getFullYear(),
+    ahora.getMonth(),
+    ahora.getDate(),
+  );
+  const esPasada = (r: Reserva) => new Date(r.created_at) < inicioHoy;
+
+  const reservasActivas = reservasMostrar.filter((r) => !esPasada(r));
+  const reservasHistorial = reservasMostrar.filter((r) => esPasada(r));
+  const reservasFiltradas =
+    vista === "activas" ? reservasActivas : reservasHistorial;
+
   const [detalles, setDetalles] = useState<ReservaDetalles | null>(null);
   const [estadisticas, setEstadisticas] = useState<Estadisticas | null>(null);
 
-  const bloqueadas = reservasMostrar.filter((r) => r.estado === "bloqueada");
-  const pagadas = reservasMostrar.filter((r) => r.estado === "pagada");
-  const confirmadas = reservasMostrar.filter((r) => r.estado === "confirmada");
-  const canceladas = reservasMostrar.filter((r) => r.estado === "cancelada");
+  const bloqueadas = reservasFiltradas.filter((r) => r.estado === "bloqueada");
+  const pagadas = reservasFiltradas.filter((r) => r.estado === "pagada");
+  const confirmadas = reservasFiltradas.filter(
+    (r) => r.estado === "confirmada",
+  );
+  const canceladas = reservasFiltradas.filter((r) => r.estado === "cancelada");
 
   useEffect(() => {
     const cargarDatos = async () => {
@@ -423,6 +441,12 @@ export default function ReservasClient({
           titulo="Panel de Administración"
           subtitulo="Gestión de reservas y turnos"
           links={[
+            {
+              href: "/admin/solicitudes",
+              label: "Solicitudes",
+              icono: "📩",
+              color: "emerald",
+            },
             {
               href: "/admin/horarios",
               label: "Horarios",
@@ -597,6 +621,30 @@ export default function ReservasClient({
           </div>
         )}
 
+        {/* ✅ NUEVO: Pestañas Activas / Historial */}
+        <div className="flex gap-2 mb-6">
+          <button
+            onClick={() => setVista("activas")}
+            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+              vista === "activas"
+                ? "bg-indigo-600 text-white shadow-md"
+                : `${tema.tarjeta} ${tema.texto2} border ${tema.borde}`
+            }`}
+          >
+            📋 Activas ({reservasActivas.length})
+          </button>
+          <button
+            onClick={() => setVista("historial")}
+            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+              vista === "historial"
+                ? "bg-indigo-600 text-white shadow-md"
+                : `${tema.tarjeta} ${tema.texto2} border ${tema.borde}`
+            }`}
+          >
+            🗂️ Historial ({reservasHistorial.length})
+          </button>
+        </div>
+
         {/* SECCIONES DE RESERVAS */}
         <div className="space-y-6">
           <SeccionReservas
@@ -644,12 +692,14 @@ export default function ReservasClient({
             mostrarCancelar={false}
           />
 
-          {reservas.length === 0 && (
+          {reservasFiltradas.length === 0 && (
             <div
               className={`${tema.tarjeta} rounded-2xl p-8 text-center border ${tema.borde} shadow-sm`}
             >
               <p className={`${tema.texto2} text-lg`}>
-                No hay reservas todavía
+                {vista === "activas"
+                  ? "No hay reservas activas"
+                  : "No hay reservas en el historial"}
               </p>
             </div>
           )}
