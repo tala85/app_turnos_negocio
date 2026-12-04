@@ -23,6 +23,9 @@ export const metadata: Metadata = {
     siteName: "TurnosPro",
   },
   robots: "index, follow",
+  icons: {
+    icon: "/favicon.svg",
+  },
 };
 
 export default function RootLayout({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Logo from "@/components/Logo";
 
 export default function ContactoPage() {
   const [form, setForm] = useState({ nombre: "", email: "", mensaje: "", website: "" });
@@ -39,14 +39,7 @@ export default function ContactoPage() {
   return (
     <div className="min-h-screen bg-slate-50 text-gray-900">
       <nav className="border-b border-gray-200 bg-white">
-        <div className="mx-auto max-w-4xl px-6 py-4">
-          <Link href="/plataforma" className="flex items-center gap-2 font-bold text-lg">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-rose-500 text-white shadow">
-              💅
-            </span>
-            TurnosPro
-          </Link>
-        </div>
+        <Logo />
       </nav>
 
       <main className="mx-auto max-w-xl px-6 py-12">

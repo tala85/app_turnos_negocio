@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Logo from "@/components/Logo";
 
 export default function PlataformaPage() {
   return (
@@ -6,17 +7,7 @@ export default function PlataformaPage() {
       {/* NAVBAR */}
       <nav className="fixed top-0 w-full z-50 border-b border-gray-100 bg-white/70 backdrop-blur-md">
         <div className="mx-auto max-w-6xl px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-xl tracking-tight">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-rose-500 text-white shadow-lg shadow-rose-500/20">
-              💅
-            </span>
-            <span>
-              Turnos
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-600 to-rose-500">
-                Pro
-              </span>
-            </span>
-          </div>
+          <Logo size="lg" />
           <div className="flex items-center gap-4">
             <Link
               href="/login"
@@ -385,10 +376,7 @@ export default function PlataformaPage() {
       <footer className="border-t border-gray-100 py-12 bg-white">
         <div className="mx-auto max-w-6xl px-6">
           <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-6">
-            <div className="flex items-center gap-2 font-bold text-gray-900">
-              <span className="text-xl">💅</span>
-              <span>TurnosPro</span>
-            </div>
+            <Logo size="lg" />
             <p className="text-sm text-gray-500 text-center md:text-right">
               © {new Date().getFullYear()} TurnosPro. Sistema de reservas para
               estudios de belleza.
@@ -415,7 +403,7 @@ export default function PlataformaPage() {
               href="/contacto"
               className="hover:text-gray-700 transition-colors"
             >
-              Desarrollador 
+              Desarrollador
             </Link>
             <Link
               href="/super-admin/login"
