@@ -96,6 +96,7 @@ type SeccionReservasProps = {
   mostrarConfirmar: boolean;
   mostrarCancelar: boolean;
   pendientes: Set<string>;
+  eliminarReserva: (id: string) => void;
 };
 
 function SeccionReservas({
@@ -108,6 +109,7 @@ function SeccionReservas({
   mostrarConfirmar,
   mostrarCancelar,
   pendientes,
+  eliminarReserva,
 }: SeccionReservasProps) {
   if (reservas.length === 0) return null;
 
@@ -237,6 +239,13 @@ function SeccionReservas({
                         Cancelar
                       </button>
                     )}
+                    <button
+                      onClick={() => eliminarReserva(r.id)}
+                      className="bg-red-500/15 text-red-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-red-500/25 transition-colors"
+                      title="Eliminar reserva"
+                    >
+                      🗑️
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -317,6 +326,13 @@ function SeccionReservas({
                   Cancelar
                 </button>
               )}
+              <button
+                onClick={() => eliminarReserva(r.id)}
+                className="bg-red-500/15 text-red-600 px-3 py-2 rounded-lg text-sm font-medium hover:bg-red-500/25 transition-colors"
+                title="Eliminar reserva"
+              >
+                🗑️
+              </button>
             </div>
           </div>
         ))}
@@ -325,13 +341,42 @@ function SeccionReservas({
   );
 }
 
+// --- Banner del Trial ---
+
+function BannerTrial({ diasTrial }: { diasTrial: number | null }) {
+  if (diasTrial === null || diasTrial <= 0) return null;
+  const urgente = diasTrial <= 5;
+  return (
+    <div
+      className={`rounded-2xl p-4 mb-6 border ${
+        urgente
+          ? "bg-red-500/15 border-red-500/30"
+          : "bg-indigo-500/15 border-indigo-500/30"
+      }`}
+    >
+      <p
+        className={`text-sm font-medium ${
+          urgente ? "text-red-300" : "text-indigo-200"
+        }`}
+      >
+        🎁 Te quedan <strong>{diasTrial}</strong> días de prueba gratis.
+        {urgente
+          ? " ¡Suscribite ya para no perder tu agenda!"
+          : " Después podrás suscribirte para seguir usándolo."}
+      </p>
+    </div>
+  );
+}
+
 // --- COMPONENTE PRINCIPAL ---
 export default function ReservasClient({
   reservas,
   estudioId,
+  diasTrial,
 }: {
   reservas: Reserva[];
   estudioId: string;
+  diasTrial: number | null;
 }) {
   const router = useRouter();
   const tema = useTema(); // ✅ UNA sola fuente de verdad
@@ -414,6 +459,25 @@ export default function ReservasClient({
     }
   };
 
+  const eliminarReserva = async (id: string) => {
+    if (
+      !confirm(
+        "¿Eliminar esta reserva? Se liberan sus turnos. No se puede deshacer.",
+      )
+    )
+      return;
+    try {
+      const res = await fetch(`/api/admin/reservas/${id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.ok) window.location.reload();
+      else alert(data.mensaje || "Error al eliminar");
+    } catch {
+      alert("Error de conexión");
+    }
+  };
+
   const verDetalles = async (id: string) => {
     try {
       const res = await fetch(`/api/admin/reservas/${id}`);
@@ -486,13 +550,15 @@ export default function ReservasClient({
           ]}
         />
 
+        <BannerTrial diasTrial={diasTrial} />
+
         {/* Botón de cerrar sesión discreto */}
         <div className="flex justify-between items-center mb-6">
           <SyncStatus ultimoSync={ultimoSync} />
           <button
             onClick={async () => {
               await fetch("/api/admin/logout", { method: "POST" });
-              router.push("/admin/login");
+              router.push("/login");
             }}
             className={`h-9 px-4 text-xs font-medium ${tema.btnNeutro}`}
           >
@@ -654,6 +720,7 @@ export default function ReservasClient({
             tema={tema}
             verDetalles={verDetalles}
             cambiarEstado={cambiarEstado}
+            eliminarReserva={eliminarReserva}
             pendientes={pendientes}
             mostrarConfirmar
             mostrarCancelar
@@ -665,6 +732,7 @@ export default function ReservasClient({
             tema={tema}
             verDetalles={verDetalles}
             cambiarEstado={cambiarEstado}
+            eliminarReserva={eliminarReserva}
             pendientes={pendientes}
             mostrarConfirmar
             mostrarCancelar={false}
@@ -676,6 +744,7 @@ export default function ReservasClient({
             tema={tema}
             verDetalles={verDetalles}
             cambiarEstado={cambiarEstado}
+            eliminarReserva={eliminarReserva}
             pendientes={pendientes}
             mostrarConfirmar={false}
             mostrarCancelar={false}
@@ -687,6 +756,7 @@ export default function ReservasClient({
             tema={tema}
             verDetalles={verDetalles}
             cambiarEstado={cambiarEstado}
+            eliminarReserva={eliminarReserva}
             pendientes={pendientes}
             mostrarConfirmar={false}
             mostrarCancelar={false}

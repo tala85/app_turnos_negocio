@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/supabase/admin";
-import { verificarAdmin } from '@/lib/auth';
+import { verificarAdmin, obtenerEstudioDeSesion } from '@/lib/auth';
 
 export async function PATCH(
   req: Request,
@@ -141,4 +141,30 @@ export async function GET(
     console.error("[admin/reservas GET] Error:", e);
     return NextResponse.json({ ok: false, mensaje }, { status: 500 });
   }
+}
+
+export async function DELETE(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+
+  // 🔒 Aislamiento de tenant: solo el estudio dueño puede borrar
+  const estudioId = await obtenerEstudioDeSesion();
+  if (!estudioId) {
+    return NextResponse.json({ ok: false, mensaje: "No autorizado" }, { status: 401 });
+  }
+
+  const { error } = await adminDb
+    .from("reservas")
+    .delete()
+    .eq("id", id)
+    .eq("estudio_id", estudioId);
+
+  if (error) {
+    return NextResponse.json({ ok: false, mensaje: error.message }, { status: 500 });
+  }
+
+  // ✅ El trigger de Supabase libera los turnos automáticamente
+  return NextResponse.json({ ok: true });
 }

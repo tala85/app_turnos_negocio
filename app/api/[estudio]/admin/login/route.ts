@@ -29,6 +29,23 @@ export async function POST(
       );
     }
 
+    // 🔒 Bloquear estudios no aprobados
+    if (estudio.estado !== "aprobado") {
+      const msg =
+        estudio.estado === "suspendido"
+          ? "Tu cuenta fue suspendida. Contactá a soporte."
+          : "Tu cuenta está en revisión. Te avisamos cuando esté activa.";
+      return NextResponse.json({ ok: false, mensaje: msg }, { status: 403 });
+    }
+
+        // 🎁 Bloquear trial vencido (NULL = sin trial, no se bloquea)
+    if (estudio.trial_fin && new Date(estudio.trial_fin) < new Date()) {
+      return NextResponse.json(
+        { ok: false, mensaje: "Tu período de prueba terminó. Suscribite para seguir usando TurnosPro." },
+        { status: 403 },
+      );
+    }
+
     const token = await generarToken(estudio.id);
     const cookieStore = await cookies();
     cookieStore.set("admin_auth", token, {

@@ -5,7 +5,7 @@ import SolicitudesClient from "./SolicitudesClient";
 
 export default async function SolicitudesPage() {
   const estudioId = await obtenerEstudioDeSesion();
-  if (!estudioId) redirect("/admin/login");
+  if (!estudioId) redirect("/login");
 
   const { data: solicitudes } = await adminDb
     .from("solicitudes_turno")

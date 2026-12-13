@@ -3,13 +3,17 @@ import { adminDb } from "@/lib/supabase/admin";
 import { obtenerEstudioDeSesion } from "@/lib/auth";
 import ReservasClient from "./ReservasClient";
 
-const ESTUDIO_DEFAULT_SLUG = "belleza-posadas";
+// ✅ Helper FUERA del render: calcula los días de trial sin ensuciar el componente
+function calcularDiasTrial(trialFin: string | null): number | null {
+  if (!trialFin) return null;
+  return Math.ceil((new Date(trialFin).getTime() - Date.now()) / 86400000);
+}
 
 export default async function AdminReservasPage() {
   // 1. Verificar sesión: si no hay, redirigir al login del estudio
   const estudioId = await obtenerEstudioDeSesion();
   if (!estudioId) {
-    redirect(`/${ESTUDIO_DEFAULT_SLUG}/admin/login`);
+    redirect("/login"); // ← puerta genérica, no un estudio hardcodeado
   }
 
   // 2. Cargar SOLO las reservas de ese estudio (aislamiento real)
@@ -32,6 +36,20 @@ export default async function AdminReservasPage() {
     );
   }
 
-  // 3. Pasar el estudioId al cliente (en vez de la constante hardcodeada)
-  return <ReservasClient reservas={reservas || []} estudioId={estudioId} />;
+  const { data: estudioRow } = await adminDb
+    .from("estudios")
+    .select("trial_fin")
+    .eq("id", estudioId)
+    .single();
+
+  // ✅ El SERVIDOR calcula los días (el cliente no puede leer el reloj)
+  const diasTrial = calcularDiasTrial(estudioRow?.trial_fin ?? null);
+
+  return (
+    <ReservasClient
+      reservas={reservas || []}
+      estudioId={estudioId}
+      diasTrial={diasTrial}
+    />
+  );
 }

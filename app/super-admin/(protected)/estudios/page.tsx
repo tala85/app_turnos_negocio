@@ -4,7 +4,7 @@ import AccionesEstudio from "./AccionesEstudio";
 export default async function SuperAdminEstudiosPage() {
   const { data: estudios, error } = await adminDb
     .from("estudios")
-    .select("id, nombre, slug, email, created_at")
+    .select("id, nombre, slug, email, created_at, estado")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -33,6 +33,7 @@ export default async function SuperAdminEstudiosPage() {
               <th className="px-6 py-4 font-medium">Email</th>
               <th className="px-6 py-4 font-medium">Slug</th>
               <th className="px-6 py-4 font-medium">Registrado</th>
+              <th className="px-6 py-4 font-medium">Estado</th>
               <th className="px-6 py-4 font-medium text-right">Acciones</th>
             </tr>
           </thead>
@@ -55,15 +56,28 @@ export default async function SuperAdminEstudiosPage() {
                   <td className="px-6 py-4 text-slate-400">
                     {new Date(e.created_at).toLocaleDateString("es-AR")}
                   </td>
+                  <td className="px-6 py-4">
+                    <span
+                      className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                        e.estado === "aprobado"
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : e.estado === "pendiente"
+                            ? "bg-amber-500/15 text-amber-400"
+                            : "bg-red-500/15 text-red-400"
+                      }`}
+                    >
+                      {e.estado}
+                    </span>
+                  </td>
                   <td className="px-6 py-4 text-right">
-                    <AccionesEstudio estudioId={e.id} nombre={e.nombre} />
+                    <AccionesEstudio estudioId={e.id} nombre={e.nombre} estado={e.estado} />
                   </td>
                 </tr>
               ))
             ) : (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   className="px-6 py-8 text-center text-slate-400"
                 >
                   Aún no hay estudios registrados.

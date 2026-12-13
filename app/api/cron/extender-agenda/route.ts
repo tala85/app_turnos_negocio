@@ -195,6 +195,46 @@ export async function GET(req: NextRequest) {
       }
     }
 
+        // ── Limpieza de turnos huérfanos y bloqueos expirados ──
+    const ahoraISO = new Date().toISOString();
+
+    // A) Liberar turnos "bloqueado/bloqueada" cuyo bloqueo_hasta ya expiró
+    const { data: expirados } = await adminDb
+      .from("turnos")
+      .update({
+        estado: "libre",
+        reserva_id: null,
+        bloqueo_hasta: null,
+        cliente_dni: null,
+        servicios: "[]",
+        monto_total: 0,
+        monto_sena: 0,
+      })
+      .in("estado", ["bloqueado", "bloqueada"])
+      .lt("bloqueo_hasta", ahoraISO)
+      .select("id");
+
+    // B) Liberar turnos ocupados SIN reserva asociada (huérfanos)
+    const { data: huerfanos } = await adminDb
+      .from("turnos")
+      .update({
+        estado: "libre",
+        reserva_id: null,
+        bloqueo_hasta: null,
+        cliente_dni: null,
+        servicios: "[]",
+        monto_total: 0,
+        monto_sena: 0,
+      })
+      .in("estado", ["confirmado", "confirmada", "bloqueado", "bloqueada"])
+      .is("reserva_id", null)
+      .select("id");
+
+    const limpiados = (expirados?.length || 0) + (huerfanos?.length || 0);
+    if (limpiados > 0) {
+      detalle.push(`🧹 Limpieza: ${expirados?.length || 0} bloqueos expirados + ${huerfanos?.length || 0} huérfanos liberados`);
+    }
+
     return NextResponse.json({
       ok: true,
       insertados: totalInsertados,

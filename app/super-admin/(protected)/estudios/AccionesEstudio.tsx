@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 type Props = {
   estudioId: string;
   nombre: string;
+  estado: string;
 };
 
-export default function AccionesEstudio({ estudioId, nombre }: Props) {
+export default function AccionesEstudio({ estudioId, nombre, estado }: Props) {
   const router = useRouter();
   const [cargando, setCargando] = useState(false);
 
@@ -78,9 +79,46 @@ export default function AccionesEstudio({ estudioId, nombre }: Props) {
     alert("¡Enlace copiado! Envíaselo por WhatsApp al dueño.");
   };
 
+  const cambiarEstado = async (nuevo: string) => {
+    if (!confirm(`¿Cambiar "${nombre}" a ${nuevo}?`)) return;
+    setCargando(true);
+    try {
+      const res = await fetch(`/api/super-admin/estudios/${estudioId}/estado`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: nuevo }),
+      });
+      const data = await res.json();
+      if (data.ok) router.refresh();
+      else alert(data.mensaje || "Error");
+    } catch {
+      alert("Error de conexión");
+    } finally {
+      setCargando(false);
+    }
+  };
+
   return (
     <>
       <div className="flex items-center justify-end gap-2">
+        {estado !== "aprobado" && (
+          <button
+            onClick={() => cambiarEstado("aprobado")}
+            disabled={cargando}
+            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+          >
+            ✅ Aprobar
+          </button>
+        )}
+        {estado === "aprobado" && (
+          <button
+            onClick={() => cambiarEstado("suspendido")}
+            disabled={cargando}
+            className="px-3 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+          >
+            ⛔ Suspender
+          </button>
+        )}
         <button
           onClick={generarAccesoUrgente}
           disabled={cargando}
