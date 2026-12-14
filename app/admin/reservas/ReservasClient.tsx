@@ -1,7 +1,14 @@
 // app/admin/reservas/ReservasClient.tsx
 "use client";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+  useSyncExternalStore,
+} from "react";
 import { useRouter } from "next/navigation";
 import AdminHeader from "@/components/admin/AdminHeader";
 import { useTema, type Tema } from "@/lib/admin/tema";
@@ -415,6 +422,35 @@ function DrawerDetalles({
   );
 }
 
+function suscribirPreferencias(callback: () => void): () => void {
+  window.addEventListener("storage", callback);
+  window.addEventListener("tp-pref", callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("tp-pref", callback);
+  };
+}
+
+function usePreferencia<T extends string>(clave: string, porDefecto: T) {
+  const leer = useCallback(() => {
+    if (typeof window === "undefined") return porDefecto;
+    return (window.localStorage.getItem(clave) as T | null) ?? porDefecto;
+  }, [clave, porDefecto]);
+  const valor = useSyncExternalStore(
+    suscribirPreferencias,
+    leer,
+    () => porDefecto,
+  );
+  const guardar = useCallback(
+    (v: T) => {
+      window.localStorage.setItem(clave, v);
+      window.dispatchEvent(new Event("tp-pref"));
+    },
+    [clave],
+  );
+  return [valor, guardar] as const;
+}
+
 /* ─────────────────────────  Componente principal  ───────────────────────── */
 
 export default function ReservasClient({
@@ -443,29 +479,16 @@ export default function ReservasClient({
   );
   const toastId = useRef(0);
 
-  const [vista, setVista] = useState<"activas" | "historial">(() =>
-    typeof window !== "undefined" &&
-    localStorage.getItem("tp_vista") === "historial"
-      ? "historial"
-      : "activas",
+  const [vista, setVista] = usePreferencia<"activas" | "historial">(
+    "tp_vista",
+    "activas",
   );
-  const [filtro, setFiltro] = useState<FiltroEstado>(
-    () =>
-      (typeof window !== "undefined" &&
-        (localStorage.getItem("tp_filtro") as FiltroEstado)) ||
-      "todas",
+  const [filtro, setFiltro] = usePreferencia<FiltroEstado>(
+    "tp_filtro",
+    "todas",
   );
-  const [orden, setOrden] = useState<Orden>(
-    () =>
-      (typeof window !== "undefined" &&
-        (localStorage.getItem("tp_orden") as Orden)) ||
-      "fecha_desc",
-  );
+  const [orden, setOrden] = usePreferencia<Orden>("tp_orden", "fecha_desc");
   const [busqueda, setBusqueda] = useState("");
-
-  useEffect(() => localStorage.setItem("tp_vista", vista), [vista]);
-  useEffect(() => localStorage.setItem("tp_filtro", filtro), [filtro]);
-  useEffect(() => localStorage.setItem("tp_orden", orden), [orden]);
 
   useEffect(() => {
     (async () => {
