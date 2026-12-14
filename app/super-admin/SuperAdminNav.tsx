@@ -1,13 +1,14 @@
 "use client";
 
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 
 const links = [
-  { href: '/super-admin', label: 'Dashboard', icono: '📊' },
-  { href: '/super-admin/estudios', label: 'Estudios', icono: '🏢' },
-  { href: '/super-admin/actividad', label: 'Actividad', icono: '📈' },
-  { href: '/super-admin/config', label: 'Configuración', icono: '⚙️' },
+  { href: "/super-admin", label: "Dashboard", icono: "📊" },
+  { href: "/super-admin/estudios", label: "Estudios", icono: "🏢" },
+  { href: "/super-admin/actividad", label: "Actividad", icono: "📈" },
+  { href: "/super-admin/config", label: "Configuración", icono: "⚙️" },
+  { href: "/super-admin/seguridad", label: "Seguridad", icono: "🚨" },
 ];
 
 export default function SuperAdminNav() {
@@ -15,8 +16,8 @@ export default function SuperAdminNav() {
   const router = useRouter();
 
   const cerrarSesion = async () => {
-    await fetch('/api/super-admin/logout', { method: 'POST' });
-    router.push('/super-admin/login');
+    await fetch("/api/super-admin/logout", { method: "POST" });
+    router.push("/super-admin/login");
   };
 
   return (
@@ -42,8 +43,8 @@ export default function SuperAdminNav() {
                 href={link.href}
                 className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
                   activo
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400 hover:bg-slate-800/50 hover:text-white'
+                    ? "bg-slate-800 text-white"
+                    : "text-slate-400 hover:bg-slate-800/50 hover:text-white"
                 }`}
               >
                 <span>{link.icono}</span>
@@ -76,10 +77,7 @@ export default function SuperAdminNav() {
             <span className="text-xl">👑</span>
             <p className="font-bold text-sm">Super Admin</p>
           </div>
-          <button
-            onClick={cerrarSesion}
-            className="text-xs text-red-400"
-          >
+          <button onClick={cerrarSesion} className="text-xs text-red-400">
             Salir
           </button>
         </div>
@@ -91,9 +89,7 @@ export default function SuperAdminNav() {
                 key={link.href}
                 href={link.href}
                 className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium ${
-                  activo
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-400'
+                  activo ? "bg-slate-800 text-white" : "text-slate-400"
                 }`}
               >
                 {link.icono} {link.label}
