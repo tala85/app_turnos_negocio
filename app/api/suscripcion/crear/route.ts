@@ -35,7 +35,11 @@ export async function POST(req: NextRequest) {
         { status: 500 },
       );
 
-    const precio = Number(process.env.PRECIO_PLAN_MENSUAL || 15000);
+    const precio = Number(
+      process.env.NEXT_PUBLIC_PRECIO_PLAN_MENSUAL ||
+        process.env.PRECIO_PLAN_MENSUAL ||
+        15000,
+    );
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://turnopro.net.ar";
 
     const payload = {

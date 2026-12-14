@@ -20,7 +20,11 @@ export default async function PlanPage({
   const sus = estudio.suscripcion_hasta
     ? new Date(estudio.suscripcion_hasta)
     : null;
-  const precio = Number(process.env.PRECIO_PLAN_MENSUAL || 15000);
+  const precio = Number(
+    process.env.NEXT_PUBLIC_PRECIO_PLAN_MENSUAL ||
+      process.env.PRECIO_PLAN_MENSUAL ||
+      15000,
+  );
 
   const estado =
     sus && sus > ahora

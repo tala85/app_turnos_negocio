@@ -734,6 +734,12 @@ export default function ReservasClient({
               icono: "💳",
               color: "blue",
             },
+            {
+              href: "/admin/plan",
+              label: "Plan",
+              icono: "💎",
+              color: "purple",
+            },
           ]}
         />
 
