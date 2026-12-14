@@ -9,6 +9,7 @@ const links = [
   { href: "/super-admin/actividad", label: "Actividad", icono: "📈" },
   { href: "/super-admin/config", label: "Configuración", icono: "⚙️" },
   { href: "/super-admin/seguridad", label: "Seguridad", icono: "🚨" },
+  { href: "/super-admin/suscripciones", label: "Suscripciones", icono: "💎" },
 ];
 
 export default function SuperAdminNav() {
