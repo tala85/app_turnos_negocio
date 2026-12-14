@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import PasswordInput from "@/components/ui/PasswordInput";
 
 export default function SuperAdminLogin() {
   const router = useRouter();
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
@@ -16,21 +17,21 @@ export default function SuperAdminLogin() {
     setError(null);
 
     try {
-      const res = await fetch('/api/super-admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/super-admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
 
       const data = await res.json();
 
       if (data.ok) {
-        router.push('/super-admin');
+        router.push("/super-admin");
       } else {
-        setError(data.mensaje || 'Contraseña incorrecta');
+        setError(data.mensaje || "Contraseña incorrecta");
       }
     } catch {
-      setError('Error de conexión');
+      setError("Error de conexión");
     } finally {
       setCargando(false);
     }
@@ -52,8 +53,7 @@ export default function SuperAdminLogin() {
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Contraseña maestra
             </label>
-            <input
-              type="password"
+            <PasswordInput
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -73,12 +73,15 @@ export default function SuperAdminLogin() {
             disabled={cargando}
             className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg transition-colors disabled:opacity-50"
           >
-            {cargando ? 'Ingresando...' : 'Ingresar'}
+            {cargando ? "Ingresando..." : "Ingresar"}
           </button>
         </form>
 
         <div className="mt-6 text-center">
-          <Link href="/plataforma" className="text-sm text-gray-500 hover:text-slate-700">
+          <Link
+            href="/plataforma"
+            className="text-sm text-gray-500 hover:text-slate-700"
+          >
             ← Volver a la plataforma
           </Link>
         </div>
