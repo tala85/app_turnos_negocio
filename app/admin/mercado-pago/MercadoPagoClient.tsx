@@ -58,6 +58,7 @@ export default function MercadoPagoClient({
           ]}
         />
 
+        {/* Estado de la conexión */}
         <div
           className={`${tema.tarjeta} mt-6 rounded-2xl border ${tema.borde} p-6`}
         >
@@ -149,6 +150,90 @@ export default function MercadoPagoClient({
             </div>
           )}
         </div>
+
+        {/* 🔐 HARDENING 1: cartel de seguridad para la dueña */}
+        <section
+          aria-labelledby="seguridad-mp"
+          className={`${tema.tarjeta} mt-6 rounded-2xl border ${tema.borde} p-6`}
+        >
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#38BDF8]/10 text-2xl ring-1 ring-[#38BDF8]/25">
+              🔐
+            </span>
+            <div>
+              <h2 id="seguridad-mp" className={`font-semibold ${tema.texto}`}>
+                Protegé tu cuenta de MercadoPago
+              </h2>
+              <p className={`text-sm ${tema.texto2}`}>
+                El paso que más evita robos, y se hace en MP, no en TurnosPro.
+              </p>
+            </div>
+          </div>
+
+          <ol className="space-y-3">
+            {[
+              {
+                t: "Entrá a tu cuenta de MP escribiendo la dirección vos misma",
+                d: "Nunca por links que te lleguen por mail, WhatsApp o SMS, aunque parezcan reales.",
+              },
+              {
+                t: "Andá a Configuración → Seguridad y activá la verificación en dos pasos",
+                d: "Te va a pedir un código de tu celular cada vez que entres desde un dispositivo nuevo.",
+              },
+              {
+                t: "Listo: tu cuenta queda blindada",
+                d: "Aunque alguien consiga tu contraseña, no puede entrar sin tu celular.",
+              },
+            ].map((p, i) => (
+              <li
+                key={p.t}
+                className={`flex gap-3 rounded-xl ${tema.suave} p-4`}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#38BDF8] to-[#8B5CF6] text-sm font-bold text-white">
+                  {i + 1}
+                </span>
+                <span>
+                  <span className={`block text-sm font-semibold ${tema.texto}`}>
+                    {p.t}
+                  </span>
+                  <span className={`block text-sm ${tema.texto2}`}>{p.d}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+
+          <div
+            className={`mt-4 rounded-xl border border-[#38BDF8]/25 bg-[#38BDF8]/10 p-4 text-sm ${tema.texto2}`}
+          >
+            <p>
+              <strong className={tema.texto}>Por qué importa:</strong> el ataque
+              más común no es a TurnosPro, es un mensaje falso que te pide tu
+              clave de MP. Con el 2FA activado, ese ataque queda bloqueado.
+            </p>
+            <p className="mt-2">
+              <strong className={tema.texto}>Regla de oro:</strong> TurnosPro{" "}
+              <strong>nunca</strong> te va a pedir tu clave de MercadoPago por
+              chat, mail ni teléfono. Si alguien lo hace en nuestro nombre, es
+              una estafa: ignorala y avisale a tus clientas también.
+            </p>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <a
+              href="https://www.mercadopago.com.ar/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${tema.btnNeutro} inline-flex items-center gap-2`}
+            >
+              🔗 Abrir mi cuenta de MP
+            </a>
+            <p className={`text-xs ${tema.texto2}`}>
+              Y acá mismo: no compartas tu password del panel. Si sospechás, usá
+              &ldquo;¿Olvidaste tu clave?&rdquo; para entrar por magic link y
+              cambiala.
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   );
