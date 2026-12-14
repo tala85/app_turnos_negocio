@@ -61,7 +61,7 @@ function agregarSlots(
     );
     const isoIni = ini.toISOString();
     if (!existentes.has(isoIni)) {
-      existentes.add(isoIni); // evita duplicados dentro del mismo lote
+      existentes.add(isoIni);
       destino.push({
         estudio_id: estudioId,
         inicio: isoIni,
@@ -72,9 +72,18 @@ function agregarSlots(
   }
 }
 
+const LIBRE_LIMPIO = {
+  estado: "libre",
+  reserva_id: null,
+  bloqueo_hasta: null,
+  cliente_dni: null,
+  servicios: "[]",
+  monto_total: 0,
+  monto_sena: 0,
+};
+
 // ── Cron ────────────────────────────────────────────────
 export async function GET(req: NextRequest) {
-  // 🔒 Seguridad: solo Vercel Cron (o vos con el secret) puede llamar esto
   const auth = req.headers.get("authorization");
   if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json(
@@ -84,6 +93,64 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    // 🧹 FASE 0: higiene diaria de la agenda
+    const ahoraIso = new Date().toISOString();
+    const limpieza = { bloqueos: 0, huerfanos: 0, zombis: 0 };
+
+    // a) Bloqueos expirados → libres
+    const { data: bloqueosViejos } = await adminDb
+      .from("turnos")
+      .select("id")
+      .eq("estado", "bloqueado")
+      .not("bloqueo_hasta", "is", null)
+      .lt("bloqueo_hasta", ahoraIso);
+    if (bloqueosViejos && bloqueosViejos.length > 0) {
+      await adminDb
+        .from("turnos")
+        .update(LIBRE_LIMPIO)
+        .in(
+          "id",
+          bloqueosViejos.map((t) => t.id),
+        );
+      limpieza.bloqueos = bloqueosViejos.length;
+    }
+
+    // b) Huérfanos: confirmados/bloqueados sin reserva → libres
+    const { data: huerfanos } = await adminDb
+      .from("turnos")
+      .select("id")
+      .in("estado", ["confirmado", "bloqueado"])
+      .is("reserva_id", null);
+    if (huerfanos && huerfanos.length > 0) {
+      await adminDb
+        .from("turnos")
+        .update(LIBRE_LIMPIO)
+        .in(
+          "id",
+          huerfanos.map((t) => t.id),
+        );
+      limpieza.huerfanos = huerfanos.length;
+    }
+
+    // c) Reservas "bloqueadas" zombis (>24 h sin pagar) → canceladas y turnos libres
+    const hace24h = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    const { data: zombis } = await adminDb
+      .from("reservas")
+      .select("id, turno_ids")
+      .eq("estado", "bloqueada")
+      .lt("created_at", hace24h);
+    for (const z of zombis ?? []) {
+      if (z.turno_ids && z.turno_ids.length > 0) {
+        await adminDb.from("turnos").update(LIBRE_LIMPIO).in("id", z.turno_ids);
+      }
+      await adminDb
+        .from("reservas")
+        .update({ estado: "cancelada" })
+        .eq("id", z.id);
+      limpieza.zombis += 1;
+    }
+
+    // 🌱 FASE 1: extender agenda (comportamiento original)
     const hoy = new Date();
     hoy.setHours(0, 0, 0, 0);
 
@@ -102,7 +169,6 @@ export async function GET(req: NextRequest) {
       const paso = Number(estudio.paso_minutos) || 30;
       const horarios = (estudio.horarios_trabajo || []).filter((h) => h.activo);
 
-      // ¿Hasta qué día hay agenda hoy?
       const { data: maxRow } = await adminDb
         .from("turnos")
         .select("inicio")
@@ -113,7 +179,6 @@ export async function GET(req: NextRequest) {
       const ultimoDia = maxRow?.[0]?.inicio ? new Date(maxRow[0].inicio) : null;
       if (ultimoDia) ultimoDia.setHours(0, 0, 0, 0);
 
-      // Rango a generar: desde (último día + 1) hasta hoy + ventana
       const desde = ultimoDia
         ? new Date(
             ultimoDia.getFullYear(),
@@ -124,7 +189,6 @@ export async function GET(req: NextRequest) {
       const hasta = new Date(hoy);
       hasta.setDate(hoy.getDate() + DIAS_VENTANA);
 
-      // Horarios ya existentes (para no duplicar)
       const { data: existentes } = await adminDb
         .from("turnos")
         .select("inicio")
@@ -136,7 +200,6 @@ export async function GET(req: NextRequest) {
 
       const nuevos: SlotNuevo[] = [];
 
-      // A) Días de la ventana con horario habitual
       if (desde <= hasta) {
         for (let d = new Date(desde); d <= hasta; d.setDate(d.getDate() + 1)) {
           const franjas = horarios.filter((h) => h.dia_semana === d.getDay());
@@ -154,7 +217,6 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // B) Días extra (excepciones futuras) que aún no tengan turnos
       const { data: excepciones } = await adminDb
         .from("horarios_excepciones")
         .select("fecha, hora_inicio, hora_fin")
@@ -195,54 +257,13 @@ export async function GET(req: NextRequest) {
       }
     }
 
-        // ── Limpieza de turnos huérfanos y bloqueos expirados ──
-    const ahoraISO = new Date().toISOString();
-
-    // A) Liberar turnos "bloqueado/bloqueada" cuyo bloqueo_hasta ya expiró
-    const { data: expirados } = await adminDb
-      .from("turnos")
-      .update({
-        estado: "libre",
-        reserva_id: null,
-        bloqueo_hasta: null,
-        cliente_dni: null,
-        servicios: "[]",
-        monto_total: 0,
-        monto_sena: 0,
-      })
-      .in("estado", ["bloqueado", "bloqueada"])
-      .lt("bloqueo_hasta", ahoraISO)
-      .select("id");
-
-    // B) Liberar turnos ocupados SIN reserva asociada (huérfanos)
-    const { data: huerfanos } = await adminDb
-      .from("turnos")
-      .update({
-        estado: "libre",
-        reserva_id: null,
-        bloqueo_hasta: null,
-        cliente_dni: null,
-        servicios: "[]",
-        monto_total: 0,
-        monto_sena: 0,
-      })
-      .in("estado", ["confirmado", "confirmada", "bloqueado", "bloqueada"])
-      .is("reserva_id", null)
-      .select("id");
-
-    const limpiados = (expirados?.length || 0) + (huerfanos?.length || 0);
-    if (limpiados > 0) {
-      detalle.push(`🧹 Limpieza: ${expirados?.length || 0} bloqueos expirados + ${huerfanos?.length || 0} huérfanos liberados`);
-    }
-
     return NextResponse.json({
       ok: true,
       insertados: totalInsertados,
+      limpieza,
       detalle,
     });
   } catch (e: unknown) {
-    // ⚠️ Los errores de Supabase NO son instanceof Error: son objetos { message, code, details }.
-    //    Los exponemos completos para poder diagnosticar la causa real.
     const err = e as {
       message?: string;
       code?: string;
