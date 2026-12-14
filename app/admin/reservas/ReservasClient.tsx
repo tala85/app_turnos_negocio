@@ -1,9 +1,9 @@
+// app/admin/reservas/ReservasClient.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import AdminHeader from "@/components/admin/AdminHeader";
-import ModalDetalles from "./ModalDetalles";
 import { useTema, type Tema } from "@/lib/admin/tema";
 import { useReservasSync } from "@/hooks/useReservasSync";
 import SyncStatus from "@/components/admin/SyncStatus";
@@ -65,6 +65,68 @@ type Estadisticas = {
   turnosHoy: Reserva[];
 };
 
+type Orden = "fecha_desc" | "fecha_asc" | "total_desc" | "nombre";
+type FiltroEstado =
+  | "todas"
+  | "bloqueada"
+  | "pagada"
+  | "confirmada"
+  | "cancelada";
+type Toast = { id: number; msg: string; undo?: () => void };
+
+const HUES = [
+  "#EC4899",
+  "#8B5CF6",
+  "#38BDF8",
+  "#34D399",
+  "#FBBF24",
+  "#FB7185",
+  "#A3E635",
+  "#22D3EE",
+];
+
+const GRUPOS: {
+  estado: Exclude<FiltroEstado, "todas">;
+  titulo: string;
+  icono: string;
+  tono: string;
+  ring: string;
+  chip: string;
+}[] = [
+  {
+    estado: "bloqueada",
+    titulo: "Pendientes de pago",
+    icono: "⏳",
+    tono: "text-amber-400",
+    ring: "ring-amber-500/25",
+    chip: "bg-amber-500/10 text-amber-400",
+  },
+  {
+    estado: "pagada",
+    titulo: "Pagadas",
+    icono: "💳",
+    tono: "text-sky-400",
+    ring: "ring-sky-500/25",
+    chip: "bg-sky-500/10 text-sky-400",
+  },
+  {
+    estado: "confirmada",
+    titulo: "Confirmadas",
+    icono: "✅",
+    tono: "text-emerald-400",
+    ring: "ring-emerald-500/25",
+    chip: "bg-emerald-500/10 text-emerald-400",
+  },
+  {
+    estado: "cancelada",
+    titulo: "Canceladas",
+    icono: "❌",
+    tono: "text-rose-400",
+    ring: "ring-rose-500/25",
+    chip: "bg-rose-500/10 text-rose-400",
+  },
+];
+
 const formatearFecha = (iso: string) =>
   new Date(iso).toLocaleString("es-AR", {
     day: "2-digit",
@@ -77,7 +139,7 @@ const formatearFecha = (iso: string) =>
 
 const formatearHora = (iso: string) => {
   const match = iso.match(/T(\d{2}):(\d{2})/);
-  if (!match) return "Hora no disponible";
+  if (!match) return "—";
   const h = parseInt(match[1], 10);
   const m = match[2];
   const ampm = h >= 12 ? "p. m." : "a. m.";
@@ -85,290 +147,276 @@ const formatearHora = (iso: string) => {
   return `${h12}:${m} ${ampm}`;
 };
 
-// --- COMPONENTE REUTILIZABLE (ahora usa el Tema real) ---
-type SeccionReservasProps = {
-  titulo: string;
-  color: "amber" | "blue" | "green" | "red";
-  reservas: Reserva[];
-  tema: Tema;
-  verDetalles: (id: string) => void;
-  cambiarEstado: (id: string, estado: string) => void;
-  mostrarConfirmar: boolean;
-  mostrarCancelar: boolean;
-  pendientes: Set<string>;
-  eliminarReserva: (id: string) => void;
-};
-
-function SeccionReservas({
-  titulo,
-  color,
-  reservas,
-  tema,
-  verDetalles,
-  cambiarEstado,
-  mostrarConfirmar,
-  mostrarCancelar,
-  pendientes,
-  eliminarReserva,
-}: SeccionReservasProps) {
-  if (reservas.length === 0) return null;
-
-  const colores = {
-    amber: {
-      text: "text-amber-600",
-      textDark: "text-amber-700",
-      badge: "bg-amber-500/15 text-amber-600",
-    },
-    blue: {
-      text: "text-blue-600",
-      textDark: "text-blue-700",
-      badge: "bg-blue-500/15 text-blue-600",
-    },
-    green: {
-      text: "text-emerald-600",
-      textDark: "text-emerald-700",
-      badge: "bg-emerald-500/15 text-emerald-600",
-    },
-    red: {
-      text: "text-red-600",
-      textDark: "text-red-700",
-      badge: "bg-red-500/15 text-red-600",
-    },
-  };
-
-  const c = colores[color];
-
-  return (
-    <section>
-      <h2 className={`text-lg font-semibold tracking-tight ${c.text} mb-3`}>
-        {titulo} ({reservas.length})
-      </h2>
-
-      {/* Desktop: Tabla */}
-      <div
-        className={`${tema.tarjeta} rounded-xl border ${tema.borde} overflow-hidden shadow-sm hidden md:block`}
-      >
-        <table className="w-full">
-          <thead className={tema.suave}>
-            <tr>
-              <th
-                className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${tema.texto2}`}
-              >
-                Fecha
-              </th>
-              <th
-                className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${tema.texto2}`}
-              >
-                Cliente
-              </th>
-              <th
-                className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${tema.texto2}`}
-              >
-                Total
-              </th>
-              {color === "amber" && (
-                <th
-                  className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${tema.texto2}`}
-                >
-                  Seña
-                </th>
-              )}
-              <th
-                className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${tema.texto2}`}
-              >
-                Acciones
-              </th>
-            </tr>
-          </thead>
-          <tbody className={`divide-y ${tema.divisor}`}>
-            {reservas.map((r) => (
-              <tr key={r.id} className={tema.filaHover}>
-                <td className={`px-4 py-3 text-sm ${tema.texto2}`}>
-                  {formatearFecha(r.created_at)}
-                </td>
-                <td className={`px-4 py-3 text-sm ${tema.texto}`}>
-                  <div className="font-medium">
-                    {r.cliente_nombre} {r.cliente_apellido}
-                    {/* ✅ Badge pendiente */}
-                    {pendientes.has(r.id) && (
-                      <span className="ml-2 bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded-full text-xs font-medium">
-                        ⏳ Pendiente
-                      </span>
-                    )}
-                  </div>
-                  <div className={`text-xs ${tema.texto2}`}>
-                    DNI: {r.cliente_dni}{" "}
-                    {r.cliente_telefono && `| Tel: ${r.cliente_telefono}`}
-                  </div>
-                </td>
-                <td className={`px-4 py-3 text-sm font-semibold ${tema.texto}`}>
-                  ${r.total.toLocaleString("es-AR")}
-                </td>
-                {color === "amber" && (
-                  <td className="px-4 py-3 text-sm font-semibold text-amber-600">
-                    ${r.sena.toLocaleString("es-AR")}
-                  </td>
-                )}
-                <td className="px-4 py-3 text-sm">
-                  <div className="flex gap-2 flex-wrap">
-                    <button
-                      onClick={() => verDetalles(r.id)}
-                      className="bg-blue-500/15 text-blue-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-blue-500/25 transition-colors"
-                    >
-                      Ver
-                    </button>
-                    {mostrarConfirmar && (
-                      <button
-                        onClick={() =>
-                          confirm("¿Confirmar?") &&
-                          cambiarEstado(r.id, "confirmada")
-                        }
-                        className="bg-emerald-500/15 text-emerald-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-emerald-500/25 transition-colors"
-                      >
-                        Confirmar
-                      </button>
-                    )}
-                    {mostrarCancelar && (
-                      <button
-                        onClick={() =>
-                          confirm("¿Cancelar?") &&
-                          cambiarEstado(r.id, "cancelada")
-                        }
-                        className="bg-red-500/15 text-red-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-red-500/25 transition-colors"
-                      >
-                        Cancelar
-                      </button>
-                    )}
-                    <button
-                      onClick={() => eliminarReserva(r.id)}
-                      className="bg-red-500/15 text-red-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-red-500/25 transition-colors"
-                      title="Eliminar reserva"
-                    >
-                      🗑️
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile: Cards */}
-      <div className="md:hidden space-y-3">
-        {reservas.map((r) => (
-          <div
-            key={r.id}
-            className={`${tema.tarjeta} rounded-xl p-4 border ${tema.borde} shadow-sm`}
-          >
-            <div className="flex justify-between items-start mb-3">
-              <div>
-                <p className={`font-semibold ${tema.texto}`}>
-                  {r.cliente_nombre} {r.cliente_apellido}
-                  {/* ✅ Badge pendiente */}
-                  {pendientes.has(r.id) && (
-                    <span className="ml-2 bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded-full text-xs font-medium">
-                      ⏳ Pendiente
-                    </span>
-                  )}
-                </p>
-                <p className={`text-xs ${tema.texto2}`}>DNI: {r.cliente_dni}</p>
-              </div>
-              <span
-                className={`${c.badge} px-2.5 py-0.5 rounded-full text-xs font-medium`}
-              >
-                {titulo.split(" ")[0]}
-              </span>
-            </div>
-            <div className="space-y-1 mb-3 text-sm">
-              <p className={tema.texto2}>
-                📅{" "}
-                <span className={`font-medium ${tema.texto}`}>
-                  {formatearFecha(r.created_at)}
-                </span>
-              </p>
-              <p className={tema.texto2}>
-                💰 Total:{" "}
-                <span className={`font-semibold ${tema.texto}`}>
-                  ${r.total.toLocaleString("es-AR")}
-                </span>
-              </p>
-              {color === "amber" && (
-                <p className="text-amber-600 font-semibold">
-                  💵 Seña: ${r.sena.toLocaleString("es-AR")}
-                </p>
-              )}
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              <button
-                onClick={() => verDetalles(r.id)}
-                className="flex-1 bg-blue-500/15 text-blue-600 px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-500/25 transition-colors"
-              >
-                Ver detalles
-              </button>
-              {mostrarConfirmar && (
-                <button
-                  onClick={() =>
-                    confirm("¿Confirmar?") && cambiarEstado(r.id, "confirmada")
-                  }
-                  className="flex-1 bg-emerald-500/15 text-emerald-600 px-3 py-2 rounded-lg text-sm font-medium hover:bg-emerald-500/25 transition-colors"
-                >
-                  Confirmar
-                </button>
-              )}
-              {mostrarCancelar && (
-                <button
-                  onClick={() =>
-                    confirm("¿Cancelar?") && cambiarEstado(r.id, "cancelada")
-                  }
-                  className="flex-1 bg-red-500/15 text-red-600 px-3 py-2 rounded-lg text-sm font-medium hover:bg-red-500/25 transition-colors"
-                >
-                  Cancelar
-                </button>
-              )}
-              <button
-                onClick={() => eliminarReserva(r.id)}
-                className="bg-red-500/15 text-red-600 px-3 py-2 rounded-lg text-sm font-medium hover:bg-red-500/25 transition-colors"
-                title="Eliminar reserva"
-              >
-                🗑️
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+const nombreDe = (r: Reserva) =>
+  `${r.cliente_nombre} ${r.cliente_apellido}`.trim();
+function inicioDeHoy(): Date {
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate());
 }
 
-// --- Banner del Trial ---
+/* ─────────────────────────  UI atoms  ───────────────────────── */
 
-function BannerTrial({ diasTrial }: { diasTrial: number | null }) {
-  if (diasTrial === null || diasTrial <= 0) return null;
-  const urgente = diasTrial <= 5;
+function StatCard({
+  tema,
+  label,
+  valor,
+  hint,
+  acento,
+  delay,
+}: {
+  tema: Tema;
+  label: string;
+  valor: string;
+  hint: string;
+  acento: string;
+  delay: number;
+}) {
   return (
     <div
-      className={`rounded-2xl p-4 mb-6 border ${
-        urgente
-          ? "bg-red-500/15 border-red-500/30"
-          : "bg-indigo-500/15 border-indigo-500/30"
-      }`}
+      className={`${tema.tarjeta} adm-in relative overflow-hidden rounded-xl border ${tema.borde} p-4`}
+      style={{ animationDelay: `${delay}ms` }}
     >
+      <div
+        className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-20 blur-2xl"
+        style={{ background: acento }}
+      />
       <p
-        className={`text-sm font-medium ${
-          urgente ? "text-red-300" : "text-indigo-200"
-        }`}
+        className={`text-xs font-medium uppercase tracking-wider ${tema.texto2}`}
       >
-        🎁 Te quedan <strong>{diasTrial}</strong> días de prueba gratis.
-        {urgente
-          ? " ¡Suscribite ya para no perder tu agenda!"
-          : " Después podrás suscribirte para seguir usándolo."}
+        {label}
       </p>
+      <p
+        className={`mt-1 text-3xl font-extrabold tracking-tight ${tema.texto}`}
+      >
+        {valor}
+      </p>
+      <p className={`mt-1 text-xs ${tema.texto2}`}>{hint}</p>
+      <div
+        className="mt-3 h-1 w-full overflow-hidden rounded-full"
+        style={{ background: `${acento}22` }}
+      >
+        <div
+          className="adm-bar h-full rounded-full"
+          style={{ background: acento, width: "100%" }}
+        />
+      </div>
     </div>
   );
 }
 
-// --- COMPONENTE PRINCIPAL ---
+function EmptyState({
+  tema,
+  titulo,
+  sub,
+  cta,
+}: {
+  tema: Tema;
+  titulo: string;
+  sub: string;
+  cta?: { href: string; label: string };
+}) {
+  return (
+    <div
+      className={`${tema.tarjeta} adm-in flex flex-col items-center rounded-2xl border ${tema.borde} px-6 py-14 text-center`}
+    >
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#EC4899]/20 to-[#8B5CF6]/20 text-2xl ring-1 ring-[#EC4899]/25">
+        🗓️
+      </div>
+      <p className={`text-lg font-semibold ${tema.texto}`}>{titulo}</p>
+      <p className={`mt-1 max-w-sm text-sm ${tema.texto2}`}>{sub}</p>
+      {cta && (
+        <a
+          href={cta.href}
+          className={`${tema.btnPrimario} mt-5 inline-flex items-center`}
+        >
+          {cta.label}
+        </a>
+      )}
+    </div>
+  );
+}
+
+function Skeleton({ tema }: { tema: Tema }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {[0, 1, 2, 3].map((i) => (
+        <div
+          key={i}
+          className={`${tema.tarjeta} adm-pulse h-28 rounded-xl border ${tema.borde}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+/* ─────────────────────────  Drawer de detalles  ───────────────────────── */
+
+function DrawerDetalles({
+  tema,
+  detalles,
+  onClose,
+  onConfirmar,
+  onCancelar,
+  onEliminar,
+}: {
+  tema: Tema;
+  detalles: ReservaDetalles;
+  onClose: () => void;
+  onConfirmar: (id: string) => void;
+  onCancelar: (id: string) => void;
+  onEliminar: (id: string) => void;
+}) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose]);
+
+  const wa = `https://wa.me/54${detalles.cliente_telefono.replace(/\D/g, "")}?text=${encodeURIComponent(
+    `Hola ${detalles.cliente_nombre}! Te confirmamos tu reserva en ${detalles.estudio?.nombre ?? "el estudio"}.\n\n📅 ${formatearFecha(detalles.turnos[0]?.inicio ?? detalles.created_at)}\n⏰ ${detalles.turnos.length * 30} min\n💰 $${detalles.total.toLocaleString("es-AR")}\n\n¡Te esperamos!`,
+  )}`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <button
+        aria-label="Cerrar"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+      />
+      <aside
+        className={`adm-drawer adm-scroll relative h-full w-full max-w-md overflow-y-auto ${tema.tarjeta} border-l ${tema.borde} p-6`}
+      >
+        <div className="mb-5 flex items-start justify-between">
+          <div>
+            <p className={`text-xs uppercase tracking-wider ${tema.texto2}`}>
+              Detalle de reserva
+            </p>
+            <h2 className={`text-xl font-bold ${tema.texto}`}>
+              {nombreDe(detalles)}
+            </h2>
+          </div>
+          <button onClick={onClose} className={`${tema.btnNeutro} !h-9 !px-3`}>
+            ✕
+          </button>
+        </div>
+
+        <div
+          className={`${tema.suave} mb-4 rounded-xl p-4 text-sm ${tema.texto2}`}
+        >
+          <p>
+            DNI: <span className={tema.texto}>{detalles.cliente_dni}</span>
+          </p>
+          <p className="mt-1">
+            Tel: <span className={tema.texto}>{detalles.cliente_telefono}</span>
+          </p>
+          {detalles.estudio && (
+            <p className="mt-1">
+              📍 {detalles.estudio.nombre} · {detalles.estudio.direccion}
+            </p>
+          )}
+        </div>
+
+        {detalles.servicios.length > 0 && (
+          <div className="mb-4">
+            <p className={`mb-2 text-sm font-semibold ${tema.texto}`}>
+              💅 Servicios
+            </p>
+            {detalles.servicios.map((s) => (
+              <div
+                key={s.id}
+                className={`flex justify-between border-b ${tema.divisor} py-2 text-sm`}
+              >
+                <span className={tema.texto2}>{s.nombre}</span>
+                <span className={`font-medium ${tema.texto}`}>
+                  ${s.precio.toLocaleString("es-AR")}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {detalles.turnos.length > 0 && (
+          <div className={`${tema.suave} mb-4 rounded-xl p-4 text-sm`}>
+            <p className={tema.texto2}>
+              🕐 Desde{" "}
+              <span className={`font-semibold ${tema.texto}`}>
+                {formatearFecha(detalles.turnos[0].inicio)}
+              </span>
+            </p>
+            <p className={`mt-1 ${tema.texto2}`}>
+              Duración:{" "}
+              <span className={tema.texto}>
+                {detalles.turnos.length * 30} min
+              </span>
+            </p>
+          </div>
+        )}
+
+        <div
+          className={`mb-4 flex justify-between border-t ${tema.borde} pt-4 text-sm`}
+        >
+          <span className={tema.texto2}>Total</span>
+          <span className={`text-lg font-bold ${tema.texto}`}>
+            ${detalles.total.toLocaleString("es-AR")}
+          </span>
+        </div>
+        <div className="mb-6 flex justify-between text-sm">
+          <span className={tema.texto2}>Seña (30%)</span>
+          <span className="font-bold text-[#EC4899]">
+            ${detalles.sena.toLocaleString("es-AR")}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <a
+            href={wa}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-10 items-center justify-center rounded-lg bg-emerald-600 font-semibold text-white transition hover:bg-emerald-500"
+          >
+            📱 Enviar WhatsApp
+          </a>
+          {(detalles.estado === "bloqueada" ||
+            detalles.estado === "pagada") && (
+            <button
+              onClick={() => {
+                onConfirmar(detalles.id);
+                onClose();
+              }}
+              className={tema.btnPrimario}
+            >
+              ✅ Confirmar reserva
+            </button>
+          )}
+          {detalles.estado !== "cancelada" &&
+            detalles.estado !== "confirmada" && (
+              <button
+                onClick={() => {
+                  onCancelar(detalles.id);
+                  onClose();
+                }}
+                className={`${tema.btnNeutro} !text-rose-400`}
+              >
+                Cancelar
+              </button>
+            )}
+          <button
+            onClick={() => {
+              onEliminar(detalles.id);
+              onClose();
+            }}
+            className="h-10 rounded-lg bg-rose-500/10 font-semibold text-rose-400 ring-1 ring-rose-500/25 transition hover:bg-rose-500/20"
+          >
+            🗑️ Eliminar
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+/* ─────────────────────────  Componente principal  ───────────────────────── */
+
 export default function ReservasClient({
   reservas,
   estudioId,
@@ -379,126 +427,230 @@ export default function ReservasClient({
   diasTrial: number | null;
 }) {
   const router = useRouter();
-  const tema = useTema(); // ✅ UNA sola fuente de verdad
+  const tema = useTema();
   const { ultimoSync } = useReservasSync(reservas);
-
   const { isOnline } = useOnlineStatus();
   const { pendientes, encolar } = useColaMutaciones();
 
-  // ✅ Overrides locales: cambios offline que se ven al instante (sin setState en effect)
   const [overrides, setOverrides] = useState<Record<string, string>>({});
-  const reservasMostrar = reservas.map((r) =>
-    overrides[r.id] ? { ...r, estado: overrides[r.id] } : r,
-  );
-
-  // ✅ NUEVO: pestañas Activas / Historial
-  const [vista, setVista] = useState<"activas" | "historial">("activas");
-
-  const ahora = new Date();
-  const inicioHoy = new Date(
-    ahora.getFullYear(),
-    ahora.getMonth(),
-    ahora.getDate(),
-  );
-  const esPasada = (r: Reserva) => new Date(r.created_at) < inicioHoy;
-
-  const reservasActivas = reservasMostrar.filter((r) => !esPasada(r));
-  const reservasHistorial = reservasMostrar.filter((r) => esPasada(r));
-  const reservasFiltradas =
-    vista === "activas" ? reservasActivas : reservasHistorial;
-
+  const [eliminadas, setEliminadas] = useState<Set<string>>(new Set());
   const [detalles, setDetalles] = useState<ReservaDetalles | null>(null);
   const [estadisticas, setEstadisticas] = useState<Estadisticas | null>(null);
-
-  const bloqueadas = reservasFiltradas.filter((r) => r.estado === "bloqueada");
-  const pagadas = reservasFiltradas.filter((r) => r.estado === "pagada");
-  const confirmadas = reservasFiltradas.filter(
-    (r) => r.estado === "confirmada",
+  const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
   );
-  const canceladas = reservasFiltradas.filter((r) => r.estado === "cancelada");
+  const toastId = useRef(0);
+
+  const [vista, setVista] = useState<"activas" | "historial">(() =>
+    typeof window !== "undefined" &&
+    localStorage.getItem("tp_vista") === "historial"
+      ? "historial"
+      : "activas",
+  );
+  const [filtro, setFiltro] = useState<FiltroEstado>(
+    () =>
+      (typeof window !== "undefined" &&
+        (localStorage.getItem("tp_filtro") as FiltroEstado)) ||
+      "todas",
+  );
+  const [orden, setOrden] = useState<Orden>(
+    () =>
+      (typeof window !== "undefined" &&
+        (localStorage.getItem("tp_orden") as Orden)) ||
+      "fecha_desc",
+  );
+  const [busqueda, setBusqueda] = useState("");
+
+  useEffect(() => localStorage.setItem("tp_vista", vista), [vista]);
+  useEffect(() => localStorage.setItem("tp_filtro", filtro), [filtro]);
+  useEffect(() => localStorage.setItem("tp_orden", orden), [orden]);
 
   useEffect(() => {
-    const cargarDatos = async () => {
+    (async () => {
       try {
-        const resEst = await fetch(
-          `/api/admin/estadisticas?estudioId=${estudioId}`,
-        );
-        const dataEst = await resEst.json();
-        if (dataEst.ok) setEstadisticas(dataEst.data);
-      } catch (error) {
-        console.error("Error cargando datos:", error);
+        const r = await fetch(`/api/admin/estadisticas?estudioId=${estudioId}`);
+        const d = await r.json();
+        if (d.ok) setEstadisticas(d.data);
+      } catch (e) {
+        console.error("estadisticas", e);
       }
-    };
-    cargarDatos();
+    })();
   }, [estudioId]);
 
-  const cambiarEstado = async (id: string, estado: string) => {
-    const tipo = estado === "confirmada" ? "confirmar" : "cancelar";
+  const pushToast = useCallback((msg: string, undo?: () => void) => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t, { id, msg, undo }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
+  }, []);
 
-    // 🟡 OFFLINE → encolar + optimismo local
-    if (!isOnline) {
-      await encolar(tipo, id);
-      setOverrides((prev) => ({ ...prev, [id]: estado }));
-      return;
-    }
+  const inicioHoy = useMemo(() => inicioDeHoy(), []);
 
-    // 🟢 ONLINE → PATCH normal
-    try {
-      const res = await fetch(`/api/admin/reservas/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado }),
+  const visibles = useMemo(() => {
+    let list = reservas
+      .filter((r) => !eliminadas.has(r.id))
+      .map((r) => (overrides[r.id] ? { ...r, estado: overrides[r.id] } : r));
+    list = list.filter((r) =>
+      vista === "activas"
+        ? new Date(r.created_at) >= inicioHoy
+        : new Date(r.created_at) < inicioHoy,
+    );
+    if (filtro !== "todas") list = list.filter((r) => r.estado === filtro);
+    const q = busqueda.trim().toLowerCase();
+    if (q)
+      list = list.filter((r) =>
+        [nombreDe(r), r.cliente_dni, r.cliente_telefono]
+          .join(" ")
+          .toLowerCase()
+          .includes(q),
+      );
+    const sorted = [...list];
+    if (orden === "fecha_desc")
+      sorted.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
+    if (orden === "fecha_asc")
+      sorted.sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
+    if (orden === "total_desc") sorted.sort((a, b) => b.total - a.total);
+    if (orden === "nombre")
+      sorted.sort((a, b) => nombreDe(a).localeCompare(nombreDe(b)));
+    return sorted;
+  }, [
+    reservas,
+    eliminadas,
+    overrides,
+    vista,
+    filtro,
+    busqueda,
+    orden,
+    inicioHoy,
+  ]);
+
+  const aplicarEstado = useCallback(
+    async (id: string, estado: string) => {
+      const prev = reservas.find((r) => r.id === id)?.estado ?? overrides[id];
+      if (!isOnline) {
+        await encolar(estado === "confirmada" ? "confirmar" : "cancelar", id);
+        setOverrides((p) => ({ ...p, [id]: estado }));
+        return prev;
+      }
+      setOverrides((p) => ({ ...p, [id]: estado }));
+      try {
+        const res = await fetch(`/api/admin/reservas/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estado }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.mensaje);
+        router.refresh();
+        return prev;
+      } catch {
+        setOverrides((p) => ({ ...p, [id]: prev ?? p[id] }));
+        pushToast("No se pudo actualizar. Reintentá.");
+        return prev;
+      }
+    },
+    [isOnline, encolar, reservas, overrides, pushToast, router],
+  );
+
+  const mutarEstado = useCallback(
+    async (id: string, estado: string, silent = false) => {
+      const prev = await aplicarEstado(id, estado);
+      if (!silent && isOnline && prev && prev !== estado) {
+        pushToast(`Reserva ${estado}.`, () => {
+          void aplicarEstado(id, prev);
+        });
+      }
+    },
+    [aplicarEstado, pushToast, isOnline],
+  );
+
+  const eliminar = useCallback(
+    (ids: string[]) => {
+      setEliminadas((p) => new Set([...p, ...ids]));
+      setSeleccion((p) => {
+        const n = new Set(p);
+        ids.forEach((i) => n.delete(i));
+        return n;
       });
-      const data = await res.json();
-      if (data.ok) window.location.reload();
-      else alert(data.mensaje || "Error");
-    } catch {
-      // Se cayó la conexión justo ahora → encolar igual
-      await encolar(tipo, id);
-      setOverrides((prev) => ({ ...prev, [id]: estado }));
-    }
-  };
-
-  const eliminarReserva = async (id: string) => {
-    if (
-      !confirm(
-        "¿Eliminar esta reserva? Se liberan sus turnos. No se puede deshacer.",
-      )
-    )
-      return;
-    try {
-      const res = await fetch(`/api/admin/reservas/${id}`, {
-        method: "DELETE",
+      ids.forEach((id) => {
+        const t = setTimeout(async () => {
+          timersRef.current.delete(id);
+          try {
+            await fetch(`/api/admin/reservas/${id}`, { method: "DELETE" });
+            router.refresh();
+          } catch {
+            setEliminadas((p) => {
+              const n = new Set(p);
+              n.delete(id);
+              return n;
+            });
+            pushToast("No se pudo eliminar una reserva.");
+          }
+        }, 6000);
+        timersRef.current.set(id, t);
       });
-      const data = await res.json();
-      if (data.ok) window.location.reload();
-      else alert(data.mensaje || "Error al eliminar");
-    } catch {
-      alert("Error de conexión");
-    }
-  };
+      pushToast(
+        ids.length === 1
+          ? "Reserva eliminada."
+          : `${ids.length} reservas eliminadas.`,
+        () => {
+          ids.forEach((id) => {
+            const t = timersRef.current.get(id);
+            if (t) clearTimeout(t);
+            timersRef.current.delete(id);
+          });
+          setEliminadas((p) => {
+            const n = new Set(p);
+            ids.forEach((i) => n.delete(i));
+            return n;
+          });
+        },
+      );
+    },
+    [pushToast, router],
+  );
 
   const verDetalles = async (id: string) => {
     try {
       const res = await fetch(`/api/admin/reservas/${id}`);
       const data = await res.json();
       if (data.ok) setDetalles(data.reserva);
-      else alert(data.mensaje || "Error");
+      else pushToast(data.mensaje || "Error al cargar detalles");
     } catch {
-      alert("Error de conexión");
+      pushToast("Error de conexión");
     }
   };
 
-  const maxReservasDia = estadisticas
+  const toggleSel = (id: string) =>
+    setSeleccion((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const maxDia = estadisticas
     ? Math.max(...Object.values(estadisticas.porDia), 1)
     : 1;
+  const diasEntries = estadisticas ? Object.entries(estadisticas.porDia) : [];
 
   return (
     <div
-      className={`min-h-screen ${tema.bg} ${tema.texto} transition-colors duration-300`}
+      className={`adm-font relative min-h-screen ${tema.bg} ${tema.texto} transition-colors duration-300`}
     >
-      <div className="mx-auto max-w-7xl px-3 pb-28 pt-4 sm:px-6 sm:pb-10 sm:pt-8">
-        {/* ✅ Header unificado con las demás páginas */}
+      {/* Ambiente: gradientes en capas, sutil, sin ruido */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-0 opacity-60"
+        style={{
+          background: tema.oscuro
+            ? "radial-gradient(60rem 30rem at 85% -10%, rgba(236,72,153,.10), transparent 60%), radial-gradient(50rem 26rem at -10% 20%, rgba(139,92,246,.10), transparent 60%)"
+            : "radial-gradient(60rem 30rem at 85% -10%, rgba(236,72,153,.07), transparent 60%), radial-gradient(50rem 26rem at -10% 20%, rgba(139,92,246,.07), transparent 60%)",
+        }}
+      />
+
+      <div className="relative mx-auto max-w-7xl px-3 pb-32 pt-4 sm:px-6 sm:pb-12 sm:pt-8">
         <AdminHeader
           tema={tema}
           icono="📋"
@@ -547,13 +699,16 @@ export default function ReservasClient({
               icono: "📢",
               color: "emerald",
             },
+            {
+              href: "/admin/galeria",
+              label: "Galería",
+              icono: "🖼️",
+              color: "pink",
+            },
           ]}
         />
 
-        <BannerTrial diasTrial={diasTrial} />
-
-        {/* Botón de cerrar sesión discreto */}
-        <div className="flex justify-between items-center mb-6">
+        <div className="mb-6 flex items-center justify-between gap-3">
           <SyncStatus ultimoSync={ultimoSync} />
           <button
             onClick={async () => {
@@ -566,221 +721,539 @@ export default function ReservasClient({
           </button>
         </div>
 
+        {diasTrial !== null && diasTrial > 0 && (
+          <div
+            className={`adm-in mb-6 rounded-xl border p-4 text-sm font-medium ${
+              diasTrial <= 5
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                : "border-[#EC4899]/30 bg-[#EC4899]/10 text-[#F9A8D4]"
+            }`}
+          >
+            🎁 Te quedan <strong>{diasTrial}</strong> días de prueba gratis.{" "}
+            {diasTrial <= 5
+              ? "¡Suscribite ya para no perder tu agenda!"
+              : "Después podrás suscribirte para seguir usándolo."}
+          </div>
+        )}
+
         <div className="mb-6">
           <ActivarNotificaciones estudioId={estudioId} />
         </div>
 
-        {/* ESTADÍSTICAS */}
-        {estadisticas && (
-          <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl shadow-sm p-5 sm:p-6 mb-6 text-white">
-            <h2 className="text-lg font-semibold tracking-tight mb-4 flex items-center gap-2">
-              📊 Resumen de hoy
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="bg-white/15 backdrop-blur rounded-xl p-4">
-                <p className="text-xs opacity-80">Reservas hoy</p>
-                <p className="text-2xl md:text-3xl font-bold">
-                  {estadisticas.reservasHoy}
-                </p>
-              </div>
-              <div className="bg-white/15 backdrop-blur rounded-xl p-4">
-                <p className="text-xs opacity-80">Ingresos</p>
-                <p className="text-2xl md:text-3xl font-bold">
-                  ${estadisticas.ingresosHoy.toLocaleString("es-AR")}
-                </p>
-              </div>
-              <div className="bg-white/15 backdrop-blur rounded-xl p-4">
-                <p className="text-xs opacity-80">Confirmadas</p>
-                <p className="text-2xl md:text-3xl font-bold">
-                  {estadisticas.confirmadasHoy}
-                </p>
-              </div>
-              <div className="bg-white/15 backdrop-blur rounded-xl p-4">
-                <p className="text-xs opacity-80">Tasa</p>
-                <p className="text-2xl md:text-3xl font-bold">
-                  {estadisticas.tasaConfirmacion}%
-                </p>
-              </div>
-            </div>
+        {/* KPIs */}
+        {!estadisticas ? (
+          <Skeleton tema={tema} />
+        ) : (
+          <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <StatCard
+              tema={tema}
+              label="Reservas hoy"
+              valor={String(estadisticas.reservasHoy)}
+              hint="Nuevas solicitudes"
+              acento="#EC4899"
+              delay={0}
+            />
+            <StatCard
+              tema={tema}
+              label="Ingresos"
+              valor={`$${estadisticas.ingresosHoy.toLocaleString("es-AR")}`}
+              hint="Señas + pagos de hoy"
+              acento="#8B5CF6"
+              delay={60}
+            />
+            <StatCard
+              tema={tema}
+              label="Confirmadas"
+              valor={String(estadisticas.confirmadasHoy)}
+              hint="Agenda asegurada"
+              acento="#34D399"
+              delay={120}
+            />
+            <StatCard
+              tema={tema}
+              label="Tasa"
+              valor={`${estadisticas.tasaConfirmacion}%`}
+              hint="Confirmación del día"
+              acento="#38BDF8"
+              delay={180}
+            />
           </div>
         )}
 
-        {/* PRÓXIMOS TURNOS */}
-        {estadisticas &&
-          estadisticas.turnosHoy &&
-          estadisticas.turnosHoy.length > 0 && (
-            <div
-              className={`${tema.tarjeta} rounded-2xl border ${tema.borde} shadow-sm p-5 sm:p-6 mb-6`}
-            >
-              <h2
-                className={`text-lg font-semibold tracking-tight ${tema.texto} mb-4`}
-              >
-                ⏰ Próximos turnos de hoy
-              </h2>
+        {/* Próximos turnos + gráfico */}
+        <div className="mb-6 grid gap-4 lg:grid-cols-2">
+          <div
+            className={`${tema.tarjeta} adm-in rounded-2xl border ${tema.borde} p-5`}
+          >
+            <h2 className={`mb-4 text-base font-semibold ${tema.texto}`}>
+              ⏰ Próximos turnos de hoy
+            </h2>
+            {estadisticas && estadisticas.turnosHoy.length > 0 ? (
               <div className="space-y-2">
-                {estadisticas.turnosHoy.map((turno) => (
-                  <div
-                    key={turno.id}
-                    className={`flex items-center justify-between p-3 ${tema.suave} rounded-xl ${tema.filaHover} transition-colors`}
+                {estadisticas.turnosHoy.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => verDetalles(t.id)}
+                    className={`flex w-full items-center justify-between rounded-xl ${tema.suave} ${tema.filaHover} p-3 text-left transition`}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="bg-indigo-500/15 text-indigo-500 px-3 py-1 rounded-full text-sm font-semibold">
-                        {formatearHora(turno.created_at)}
-                      </div>
-                      <div>
-                        <p className={`font-medium ${tema.texto}`}>
-                          {turno.cliente_nombre} {turno.cliente_apellido}
-                        </p>
-                        <p className={`text-xs ${tema.texto2}`}>
-                          Tel: {turno.cliente_telefono}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${tema.badge(true)}`}
-                      >
-                        {turno.estado}
+                    <span className="flex items-center gap-3">
+                      <span className="rounded-full bg-[#EC4899]/15 px-3 py-1 text-sm font-semibold text-[#EC4899]">
+                        {formatearHora(t.created_at)}
                       </span>
-                      <button
-                        onClick={() => verDetalles(turno.id)}
-                        className="bg-blue-500/15 text-blue-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-blue-500/25 transition-colors"
-                      >
-                        Ver
-                      </button>
-                    </div>
+                      <span>
+                        <span className={`block font-medium ${tema.texto}`}>
+                          {nombreDe(t)}
+                        </span>
+                        <span className={`block text-xs ${tema.texto2}`}>
+                          Tel: {t.cliente_telefono}
+                        </span>
+                      </span>
+                    </span>
+                    <span className={tema.badge(true)}>{t.estado}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className={`py-6 text-center text-sm ${tema.texto2}`}>
+                Sin turnos pendientes para hoy. 🌿
+              </p>
+            )}
+          </div>
+
+          <div
+            className={`${tema.tarjeta} adm-in rounded-2xl border ${tema.borde} p-5`}
+          >
+            <h2 className={`mb-4 text-base font-semibold ${tema.texto}`}>
+              📈 Actividad últimos 7 días
+            </h2>
+            {diasEntries.length > 0 ? (
+              <div className="flex h-40 items-end gap-2">
+                {diasEntries.map(([dia, cant], i) => (
+                  <div
+                    key={dia}
+                    className="flex flex-1 flex-col items-center gap-1"
+                  >
+                    <span className={`text-xs font-semibold ${tema.texto2}`}>
+                      {cant}
+                    </span>
+                    <div
+                      className="adm-bar w-full rounded-t-md"
+                      title={`${dia}: ${cant}`}
+                      style={{
+                        height: `${(cant / maxDia) * 100}%`,
+                        minHeight: 4,
+                        background: `linear-gradient(to top, ${HUES[i % HUES.length]}, ${HUES[(i + 1) % HUES.length]})`,
+                        animationDelay: `${i * 60}ms`,
+                      }}
+                    />
+                    <span className={`text-xs capitalize ${tema.texto2}`}>
+                      {dia}
+                    </span>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-        {/* GRÁFICO SEMANAL */}
-        {estadisticas && Object.keys(estadisticas.porDia).length > 0 && (
-          <div
-            className={`${tema.tarjeta} rounded-2xl border ${tema.borde} shadow-sm p-5 sm:p-6 mb-6`}
-          >
-            <h2
-              className={`text-lg font-semibold tracking-tight ${tema.texto} mb-4`}
-            >
-              📈 Actividad últimos 7 días
-            </h2>
-            <div className="flex items-end gap-2 h-40">
-              {Object.entries(estadisticas.porDia).map(([dia, cantidad]) => (
-                <div
-                  key={dia}
-                  className="flex-1 flex flex-col items-center gap-1"
-                >
-                  <span className={`text-xs font-semibold ${tema.texto2}`}>
-                    {cantidad}
-                  </span>
-                  <div
-                    className="w-full bg-gradient-to-t from-indigo-500 to-purple-500 rounded-t-lg transition-all"
-                    style={{ height: `${(cantidad / maxReservasDia) * 100}%` }}
-                  ></div>
-                  <span className={`text-xs ${tema.texto2} capitalize`}>
-                    {dia}
-                  </span>
-                </div>
-              ))}
-            </div>
+            ) : (
+              <p className={`py-6 text-center text-sm ${tema.texto2}`}>
+                Todavía no hay actividad esta semana.
+              </p>
+            )}
           </div>
-        )}
-
-        {/* ✅ NUEVO: Pestañas Activas / Historial */}
-        <div className="flex gap-2 mb-6">
-          <button
-            onClick={() => setVista("activas")}
-            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-              vista === "activas"
-                ? "bg-indigo-600 text-white shadow-md"
-                : `${tema.tarjeta} ${tema.texto2} border ${tema.borde}`
-            }`}
-          >
-            📋 Activas ({reservasActivas.length})
-          </button>
-          <button
-            onClick={() => setVista("historial")}
-            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-              vista === "historial"
-                ? "bg-indigo-600 text-white shadow-md"
-                : `${tema.tarjeta} ${tema.texto2} border ${tema.borde}`
-            }`}
-          >
-            🗂️ Historial ({reservasHistorial.length})
-          </button>
         </div>
 
-        {/* SECCIONES DE RESERVAS */}
-        <div className="space-y-6">
-          <SeccionReservas
-            titulo="⏳ Pendientes de pago"
-            color="amber"
-            reservas={bloqueadas}
-            tema={tema}
-            verDetalles={verDetalles}
-            cambiarEstado={cambiarEstado}
-            eliminarReserva={eliminarReserva}
-            pendientes={pendientes}
-            mostrarConfirmar
-            mostrarCancelar
-          />
-          <SeccionReservas
-            titulo="💳 Pagadas"
-            color="blue"
-            reservas={pagadas}
-            tema={tema}
-            verDetalles={verDetalles}
-            cambiarEstado={cambiarEstado}
-            eliminarReserva={eliminarReserva}
-            pendientes={pendientes}
-            mostrarConfirmar
-            mostrarCancelar={false}
-          />
-          <SeccionReservas
-            titulo="✅ Confirmadas"
-            color="green"
-            reservas={confirmadas}
-            tema={tema}
-            verDetalles={verDetalles}
-            cambiarEstado={cambiarEstado}
-            eliminarReserva={eliminarReserva}
-            pendientes={pendientes}
-            mostrarConfirmar={false}
-            mostrarCancelar={false}
-          />
-          <SeccionReservas
-            titulo="❌ Canceladas"
-            color="red"
-            reservas={canceladas}
-            tema={tema}
-            verDetalles={verDetalles}
-            cambiarEstado={cambiarEstado}
-            eliminarReserva={eliminarReserva}
-            pendientes={pendientes}
-            mostrarConfirmar={false}
-            mostrarCancelar={false}
-          />
-
-          {reservasFiltradas.length === 0 && (
-            <div
-              className={`${tema.tarjeta} rounded-2xl p-8 text-center border ${tema.borde} shadow-sm`}
-            >
-              <p className={`${tema.texto2} text-lg`}>
-                {vista === "activas"
-                  ? "No hay reservas activas"
-                  : "No hay reservas en el historial"}
-              </p>
+        {/* Toolbar: vista + búsqueda + filtro + orden */}
+        <div
+          className={`${tema.tarjeta} mb-6 rounded-2xl border ${tema.borde} p-4`}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <div className={`flex rounded-lg ${tema.suave} p-1`}>
+              {(["activas", "historial"] as const).map((v) => (
+                <button
+                  key={v}
+                  onClick={() => setVista(v)}
+                  className={`rounded-md px-4 py-2 text-sm font-semibold transition ${
+                    vista === v
+                      ? "bg-gradient-to-r from-[#EC4899] to-[#A855F7] text-white shadow"
+                      : tema.texto2
+                  }`}
+                >
+                  {v === "activas" ? "📋 Activas" : "🗂️ Historial"}
+                </button>
+              ))}
             </div>
+
+            <input
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por nombre, DNI o teléfono…"
+              className={`h-10 min-w-[220px] flex-1 px-3 text-sm ${tema.input}`}
+            />
+
+            <select
+              value={orden}
+              onChange={(e) => setOrden(e.target.value as Orden)}
+              className={`h-10 px-3 text-sm ${tema.input}`}
+            >
+              <option value="fecha_desc">Más recientes</option>
+              <option value="fecha_asc">Más antiguas</option>
+              <option value="total_desc">Mayor total</option>
+              <option value="nombre">Nombre A-Z</option>
+            </select>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(["todas", ...GRUPOS.map((g) => g.estado)] as FiltroEstado[]).map(
+              (f) => {
+                const g = GRUPOS.find((x) => x.estado === f);
+                const count =
+                  f === "todas"
+                    ? visibles.length
+                    : reservas.filter(
+                        (r) =>
+                          !eliminadas.has(r.id) &&
+                          (overrides[r.id] ?? r.estado) === f,
+                      ).length;
+                return (
+                  <button
+                    key={f}
+                    onClick={() => setFiltro(f)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+                      filtro === f
+                        ? "bg-[#EC4899] text-white ring-[#EC4899]"
+                        : `${g ? g.chip : `${tema.suave} ${tema.texto2}`} ring-transparent hover:ring-[#EC4899]/40`
+                    }`}
+                  >
+                    {g ? `${g.icono} ${g.titulo}` : "Todas"} · {count}
+                  </button>
+                );
+              },
+            )}
+          </div>
+        </div>
+
+        {/* Secciones */}
+        <div className="space-y-6">
+          {GRUPOS.map((g) => {
+            const rows = visibles.filter((r) => r.estado === g.estado);
+            if (rows.length === 0) return null;
+            const allSel = rows.every((r) => seleccion.has(r.id));
+            return (
+              <section key={g.estado} className="adm-in">
+                <h2
+                  className={`mb-3 flex items-center gap-2 text-base font-semibold ${g.tono}`}
+                >
+                  <span>{g.icono}</span> {g.titulo}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs ${g.chip} ring-1 ${g.ring}`}
+                  >
+                    {rows.length}
+                  </span>
+                </h2>
+
+                {/* Desktop */}
+                <div
+                  className={`${tema.tarjeta} hidden overflow-hidden rounded-xl border ${tema.borde} md:block`}
+                >
+                  <table className="w-full">
+                    <thead className={tema.suave}>
+                      <tr>
+                        <th className="w-10 px-4 py-3">
+                          <input
+                            type="checkbox"
+                            checked={allSel}
+                            onChange={() =>
+                              setSeleccion((p) => {
+                                const n = new Set(p);
+                                rows.forEach((r) =>
+                                  allSel ? n.delete(r.id) : n.add(r.id),
+                                );
+                                return n;
+                              })
+                            }
+                            className="h-4 w-4 accent-[#EC4899]"
+                          />
+                        </th>
+                        {[
+                          "Fecha",
+                          "Cliente",
+                          "Total",
+                          ...(g.estado === "bloqueada" ? ["Seña"] : []),
+                          "Acciones",
+                        ].map((h) => (
+                          <th
+                            key={h}
+                            className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${tema.texto2}`}
+                          >
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${tema.divisor}`}>
+                      {rows.map((r) => (
+                        <tr
+                          key={r.id}
+                          className={`${tema.filaHover} transition`}
+                        >
+                          <td className="px-4 py-3">
+                            <input
+                              type="checkbox"
+                              checked={seleccion.has(r.id)}
+                              onChange={() => toggleSel(r.id)}
+                              className="h-4 w-4 accent-[#EC4899]"
+                            />
+                          </td>
+                          <td className={`px-4 py-3 text-sm ${tema.texto2}`}>
+                            {formatearFecha(r.created_at)}
+                          </td>
+                          <td className={`px-4 py-3 text-sm ${tema.texto}`}>
+                            <span className="font-medium">{nombreDe(r)}</span>
+                            {pendientes.has(r.id) && (
+                              <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-400">
+                                ⏳ offline
+                              </span>
+                            )}
+                            <span className={`block text-xs ${tema.texto2}`}>
+                              DNI {r.cliente_dni}
+                              {r.cliente_telefono && ` · ${r.cliente_telefono}`}
+                            </span>
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-sm font-semibold ${tema.texto}`}
+                          >
+                            ${r.total.toLocaleString("es-AR")}
+                          </td>
+                          {g.estado === "bloqueada" && (
+                            <td className="px-4 py-3 text-sm font-semibold text-amber-400">
+                              ${r.sena.toLocaleString("es-AR")}
+                            </td>
+                          )}
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                onClick={() => verDetalles(r.id)}
+                                className="rounded-lg bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-400 transition hover:bg-sky-500/25"
+                              >
+                                Ver
+                              </button>
+                              {(g.estado === "bloqueada" ||
+                                g.estado === "pagada") && (
+                                <button
+                                  onClick={() =>
+                                    mutarEstado(r.id, "confirmada")
+                                  }
+                                  className="rounded-lg bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-400 transition hover:bg-emerald-500/25"
+                                >
+                                  Confirmar
+                                </button>
+                              )}
+                              {(g.estado === "bloqueada" ||
+                                g.estado === "pagada") && (
+                                <button
+                                  onClick={() => mutarEstado(r.id, "cancelada")}
+                                  className="rounded-lg bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-400 transition hover:bg-rose-500/25"
+                                >
+                                  Cancelar
+                                </button>
+                              )}
+                              <button
+                                onClick={() => eliminar([r.id])}
+                                title="Eliminar"
+                                className="rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs text-rose-400 ring-1 ring-rose-500/25 transition hover:bg-rose-500/20"
+                              >
+                                🗑️
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile */}
+                <div className="space-y-3 md:hidden">
+                  {rows.map((r) => (
+                    <div
+                      key={r.id}
+                      className={`${tema.tarjeta} rounded-xl border ${tema.borde} p-4`}
+                    >
+                      <div className="mb-3 flex items-start justify-between">
+                        <label className="flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={seleccion.has(r.id)}
+                            onChange={() => toggleSel(r.id)}
+                            className="mt-1 h-4 w-4 accent-[#EC4899]"
+                          />
+                          <span>
+                            <span
+                              className={`block font-semibold ${tema.texto}`}
+                            >
+                              {nombreDe(r)}
+                            </span>
+                            <span className={`block text-xs ${tema.texto2}`}>
+                              DNI {r.cliente_dni}
+                            </span>
+                          </span>
+                        </label>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${g.chip}`}
+                        >
+                          {g.titulo.split(" ")[0]}
+                        </span>
+                      </div>
+                      <p className={`text-sm ${tema.texto2}`}>
+                        📅{" "}
+                        <span className={tema.texto}>
+                          {formatearFecha(r.created_at)}
+                        </span>
+                      </p>
+                      <p className={`mt-1 text-sm ${tema.texto2}`}>
+                        💰{" "}
+                        <span className={`font-semibold ${tema.texto}`}>
+                          ${r.total.toLocaleString("es-AR")}
+                        </span>
+                      </p>
+                      {g.estado === "bloqueada" && (
+                        <p className="mt-1 text-sm font-semibold text-amber-400">
+                          💵 Seña ${r.sena.toLocaleString("es-AR")}
+                        </p>
+                      )}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => verDetalles(r.id)}
+                          className="flex-1 rounded-lg bg-sky-500/15 px-3 py-2 text-sm font-medium text-sky-400"
+                        >
+                          Ver detalles
+                        </button>
+                        {(g.estado === "bloqueada" ||
+                          g.estado === "pagada") && (
+                          <button
+                            onClick={() => mutarEstado(r.id, "confirmada")}
+                            className="flex-1 rounded-lg bg-emerald-500/15 px-3 py-2 text-sm font-medium text-emerald-400"
+                          >
+                            Confirmar
+                          </button>
+                        )}
+                        <button
+                          onClick={() => eliminar([r.id])}
+                          className="rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-400 ring-1 ring-rose-500/25"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+
+          {visibles.length === 0 && (
+            <EmptyState
+              tema={tema}
+              titulo={
+                vista === "activas"
+                  ? "No hay reservas activas"
+                  : "El historial está vacío"
+              }
+              sub={
+                busqueda || filtro !== "todas"
+                  ? "Ninguna reserva coincide con tu búsqueda o filtro. Probá limpiar los filtros."
+                  : "Cuando una clienta reserve, la vas a ver acá al instante. Compartí tu link para empezar."
+              }
+              cta={
+                !busqueda && filtro === "todas"
+                  ? { href: "/admin/compartir", label: "📢 Compartir mi link" }
+                  : undefined
+              }
+            />
           )}
         </div>
       </div>
 
+      {/* Barra de acciones masivas */}
+      {seleccion.size > 0 && (
+        <div className="adm-sheet fixed bottom-4 left-1/2 z-40 -translate-x-1/2">
+          <div
+            className={`${tema.tarjeta} flex items-center gap-2 rounded-full border ${tema.borde} px-4 py-2 shadow-2xl`}
+          >
+            <span className={`text-sm font-semibold ${tema.texto}`}>
+              {seleccion.size} seleccionadas
+            </span>
+            <button
+              onClick={() => {
+                seleccion.forEach((id) => mutarEstado(id, "confirmada", true));
+                setSeleccion(new Set());
+                pushToast("Reservas confirmadas.");
+              }}
+              className="rounded-full bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-400"
+            >
+              Confirmar
+            </button>
+            <button
+              onClick={() => {
+                seleccion.forEach((id) => mutarEstado(id, "cancelada", true));
+                setSeleccion(new Set());
+                pushToast("Reservas canceladas.");
+              }}
+              className="rounded-full bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-400"
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={() => eliminar([...seleccion])}
+              className="rounded-full bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-400"
+            >
+              Eliminar
+            </button>
+            <button
+              onClick={() => setSeleccion(new Set())}
+              className={`rounded-full px-3 py-1.5 text-xs ${tema.texto2}`}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toasts con deshacer */}
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`adm-toast ${tema.tarjeta} flex items-center gap-3 rounded-xl border ${tema.borde} px-4 py-3 shadow-2xl`}
+          >
+            <span className={`text-sm ${tema.texto}`}>{t.msg}</span>
+            {t.undo && (
+              <button
+                onClick={() => {
+                  t.undo?.();
+                  setToasts((p) => p.filter((x) => x.id !== t.id));
+                }}
+                className="text-sm font-semibold text-[#EC4899] hover:underline"
+              >
+                Deshacer
+              </button>
+            )}
+            <button
+              onClick={() => setToasts((p) => p.filter((x) => x.id !== t.id))}
+              className={`text-xs ${tema.texto2}`}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
+
       {detalles && (
-        <ModalDetalles
+        <DrawerDetalles
+          tema={tema}
           detalles={detalles}
           onClose={() => setDetalles(null)}
-          onCambiarEstado={cambiarEstado}
+          onConfirmar={(id) => mutarEstado(id, "confirmada")}
+          onCancelar={(id) => mutarEstado(id, "cancelada")}
+          onEliminar={(id) => eliminar([id])}
         />
       )}
     </div>
