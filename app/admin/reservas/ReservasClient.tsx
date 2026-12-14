@@ -728,6 +728,12 @@ export default function ReservasClient({
               icono: "🖼️",
               color: "pink",
             },
+            {
+              href: "/admin/mercado-pago",
+              label: "Cobros",
+              icono: "💳",
+              color: "blue",
+            },
           ]}
         />
 

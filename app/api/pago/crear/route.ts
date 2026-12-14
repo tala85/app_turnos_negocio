@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/supabase/admin"; // ✅ AGREGADO: para validar contra la BD
+import { adminDb } from "@/lib/supabase/admin";
+import { accessTokenDe } from "@/lib/mercadopago-oauth";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { reservaId } = body; // ✅ Solo pedimos el ID. Los montos los sacamos de la BD.
+    const { reservaId } = body;
 
     if (!reservaId) {
       return NextResponse.json(
@@ -13,7 +14,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // 🔒 BLINDAJE 1: Verificar que la reserva existe, es legítima y no está ya pagada
+    // 🔒 BLINDAJE 1: reserva legítima y no procesada
     const { data: reserva, error: dbError } = await adminDb
       .from("reservas")
       .select(
@@ -36,12 +37,16 @@ export async function POST(req: Request) {
       );
     }
 
-    const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    // 🔑 Token OAuth del ESTUDIO (multi-tenant: cada dueña cobra en su cuenta)
+    const accessToken = await accessTokenDe(reserva.estudio_id);
     if (!accessToken) {
-      console.error("[pago/crear] ❌ Falta MERCADOPAGO_ACCESS_TOKEN");
       return NextResponse.json(
-        { ok: false, mensaje: "Configuración de pago incompleta" },
-        { status: 500 },
+        {
+          ok: false,
+          mensaje:
+            "El estudio todavía no conectó su cuenta de MercadoPago. Entrá a 💳 Cobros en el panel.",
+        },
+        { status: 400 },
       );
     }
 
@@ -53,7 +58,7 @@ export async function POST(req: Request) {
           title: `Seña para reserva - ${reserva.cliente_nombre} ${reserva.cliente_apellido}`,
           description: `Reserva ID: ${reservaId}`,
           quantity: 1,
-          // 🔒 BLINDAJE 2: Usar el monto REAL de la BD, ignorando lo que diga el frontend
+          // 🔒 BLINDAJE 2: monto REAL de la BD, nunca el del frontend
           unit_price: Number(reserva.sena),
           currency_id: "ARS",
         },
@@ -86,15 +91,24 @@ export async function POST(req: Request) {
     const data = await response.json();
 
     if (!response.ok) {
+      console.error("[pago/crear] MP error:", response.status, data);
       return NextResponse.json(
         { ok: false, mensaje: data.message || "Error al crear preferencia" },
         { status: response.status },
       );
     }
 
+    // Guardamos el preference_id para reconciliar webhook ↔ reserva
+    await adminDb
+      .from("reservas")
+      .update({ mp_preference_id: data.id })
+      .eq("id", reservaId);
+
     return NextResponse.json({
       ok: true,
-      initPoint: data.sandbox_init_point || data.init_point,
+      // ⚠️ En producción SIEMPRE init_point (no sandbox_init_point),
+      // porque el estudio conecta su cuenta real, no una de test.
+      initPoint: data.init_point || data.sandbox_init_point,
       preferenceId: data.id,
     });
   } catch (e: unknown) {
