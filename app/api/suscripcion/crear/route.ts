@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/supabase/admin";
+import { precioPlan } from "@/lib/precio";
 
 export async function POST(req: NextRequest) {
   try {
@@ -35,11 +36,7 @@ export async function POST(req: NextRequest) {
         { status: 500 },
       );
 
-    const precio = Number(
-      process.env.NEXT_PUBLIC_PRECIO_PLAN_MENSUAL ||
-        process.env.PRECIO_PLAN_MENSUAL ||
-        15000,
-    );
+    const precio = await precioPlan();
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://turnopro.net.ar";
 
     const payload = {

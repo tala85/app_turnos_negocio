@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/supabase/admin";
 import { obtenerEstudioDeSesion } from "@/lib/auth";
+import { precioPlan } from "@/lib/precio";
 import PlanClient from "./PlanClient";
 
 export default async function AdminPlanPage({
@@ -24,14 +25,17 @@ export default async function AdminPlanPage({
   const sus = estudio.suscripcion_hasta
     ? new Date(estudio.suscripcion_hasta)
     : null;
-  const estado =
+
+  const estado: "activa" | "prueba" | "vencida" | "sin_plan" =
     sus && sus > ahora
       ? "activa"
       : trial && trial > ahora
         ? "prueba"
-        : "vencida";
-  const hasta = sus && sus > ahora ? sus : trial;
-
+        : sus || trial
+          ? "vencida"
+          : "sin_plan";
+  const hasta =
+    sus && sus > ahora ? sus : trial && trial > ahora ? trial : null;
   const aviso = typeof params.pago === "string" ? params.pago : null;
 
   return (
@@ -40,11 +44,7 @@ export default async function AdminPlanPage({
       nombre={estudio.nombre}
       estado={estado}
       hasta={hasta ? hasta.toISOString() : null}
-      precio={Number(
-        process.env.NEXT_PUBLIC_PRECIO_PLAN_MENSUAL ||
-          process.env.PRECIO_PLAN_MENSUAL ||
-          15000,
-      )}
+      precio={await precioPlan()}
       aviso={aviso}
     />
   );

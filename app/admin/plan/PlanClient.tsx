@@ -8,7 +8,7 @@ import { useTema } from "@/lib/admin/tema";
 type Props = {
   slug: string;
   nombre: string;
-  estado: "activa" | "prueba" | "vencida";
+  estado: "activa" | "prueba" | "vencida" | "sin_plan";
   hasta: string | null;
   precio: number;
   aviso: string | null;
@@ -105,6 +105,13 @@ export default function PlanClient({
           {estado === "vencida" && (
             <p className="mb-4 rounded-lg bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-400 ring-1 ring-rose-500/25">
               🔒 Tu acceso venció. Pagá para reactivar el panel al instante.
+            </p>
+          )}
+          {estado === "sin_plan" && (
+            <p className="mb-4 rounded-lg bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-400 ring-1 ring-amber-500/25">
+              🧾 Tu estudio es de la primera generación y todavía no tiene
+              suscripción cargada. Activá tu plan para empezar a correr los 30
+              días.
             </p>
           )}
 

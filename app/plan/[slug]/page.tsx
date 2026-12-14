@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { adminDb } from "@/lib/supabase/admin";
 import PagarClient from "./PagarClient";
+import { precioPlan } from "@/lib/precio";
 
 export default async function PlanPage({
   params,
@@ -20,19 +21,18 @@ export default async function PlanPage({
   const sus = estudio.suscripcion_hasta
     ? new Date(estudio.suscripcion_hasta)
     : null;
-  const precio = Number(
-    process.env.NEXT_PUBLIC_PRECIO_PLAN_MENSUAL ||
-      process.env.PRECIO_PLAN_MENSUAL ||
-      15000,
-  );
+  const precio = await precioPlan();
 
-  const estado =
+  const estado: "activa" | "prueba" | "vencida" | "sin_plan" =
     sus && sus > ahora
       ? "activa"
       : trial && trial > ahora
         ? "prueba"
-        : "vencida";
-  const hasta = sus && sus > ahora ? sus : trial;
+        : sus || trial
+          ? "vencida"
+          : "sin_plan";
+  const hasta =
+    sus && sus > ahora ? sus : trial && trial > ahora ? trial : null;
 
   return (
     <main className="vt-font min-h-screen bg-[#FBF7F4] px-4 py-16 text-[#2A2126]">
@@ -63,6 +63,13 @@ export default async function PlanPage({
             <p className="mb-4 rounded-lg bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-600 ring-1 ring-rose-500/25">
               🔒 Tu acceso venció. Pagá la suscripción para reactivar tu panel
               al instante.
+            </p>
+          )}
+          {estado === "sin_plan" && (
+            <p className="mb-4 rounded-lg bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-600 ring-1 ring-amber-500/25">
+              🧾 Tu estudio es de la primera generación y todavía no tiene
+              suscripción cargada. Activá tu plan para empezar a correr los 30
+              días.
             </p>
           )}
 
