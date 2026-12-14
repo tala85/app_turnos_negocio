@@ -7,6 +7,7 @@ import {
   registrarFallos,
   limpiarIntentos,
 } from "@/lib/login-rate-limit";
+import { adminDb } from "@/lib/supabase/admin";
 
 export async function POST(
   req: NextRequest,
@@ -15,7 +16,6 @@ export async function POST(
   const { estudio: slug } = await params;
 
   try {
-    // 🚦 PORTERO: IP del cliente (Vercel la manda en x-forwarded-for)
     const ip =
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip") ||
@@ -49,9 +49,7 @@ export async function POST(
       );
     }
 
-    // ✅ Compara contra el hash bcrypt. Sin console.log de contraseñas.
     if (!verificarPassword(estudio.admin_password_hash, password)) {
-      // 🚦 Fallo: cuenta para la IP (8 → 10 min) y para el estudio (30 → 15 min)
       await registrarFallos([
         { clave: claveIp, max: 8, minutos: 10 },
         { clave: claveSlug, max: 30, minutos: 15 },
@@ -62,7 +60,6 @@ export async function POST(
       );
     }
 
-    // 🔒 Bloquear estudios no aprobados
     if (estudio.estado !== "aprobado") {
       const msg =
         estudio.estado === "suspendido"
@@ -71,19 +68,33 @@ export async function POST(
       return NextResponse.json({ ok: false, mensaje: msg }, { status: 403 });
     }
 
-    // 🎁 Bloquear trial vencido (NULL = sin trial, no se bloquea)
-    if (estudio.trial_fin && new Date(estudio.trial_fin) < new Date()) {
+    // 🎁 Ventana de acceso = el mayor entre trial y suscripción
+    const { data: ventana } = await adminDb
+      .from("estudios")
+      .select("trial_fin, suscripcion_hasta")
+      .eq("id", estudio.id)
+      .single();
+    const ahora = new Date();
+    const fechas = [ventana?.trial_fin, ventana?.suscripcion_hasta]
+      .filter(Boolean)
+      .map((f) => new Date(f as string));
+    const accesoHasta = fechas.length
+      ? new Date(Math.max(...fechas.map((f) => f.getTime())))
+      : null;
+
+    if (accesoHasta && accesoHasta < ahora) {
+      const appUrl =
+        process.env.NEXT_PUBLIC_APP_URL || "https://turnopro.net.ar";
       return NextResponse.json(
         {
           ok: false,
-          mensaje:
-            "Tu período de prueba terminó. Suscribite para seguir usando TurnosPro.",
+          codigo: "acceso_vencido",
+          mensaje: `Tu acceso venció el ${accesoHasta.toLocaleDateString("es-AR")}. Reactivalo en ${appUrl}/plan/${slug}`,
         },
         { status: 403 },
       );
     }
 
-    // ✅ Login correcto: reset de contadores
     await limpiarIntentos([claveIp, claveSlug]);
 
     const token = await generarToken(estudio.id);
