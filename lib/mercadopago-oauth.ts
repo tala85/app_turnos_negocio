@@ -82,6 +82,21 @@ type TokenResponse = {
   user_id: string | number;
 };
 
+/* ── Auditoría: rastro de todo lo que pasa con los tokens ── */
+export async function auditar(
+  estudioId: string,
+  evento: string,
+  detalle?: string,
+) {
+  try {
+    await adminDb
+      .from("mp_auditoria")
+      .insert({ estudio_id: estudioId, evento, detalle: detalle ?? null });
+  } catch (e) {
+    console.error("[mp auditoria] no se pudo registrar:", evento, e);
+  }
+}
+
 async function pedirToken(
   extra: Record<string, string>,
 ): Promise<TokenResponse> {
@@ -113,6 +128,14 @@ export const refrescarToken = (refresh: string) =>
   pedirToken({ grant_type: "refresh_token", refresh_token: refresh });
 
 export async function guardarTokens(estudioId: string, t: TokenResponse) {
+  // Si no había token previo, es una conexión nueva; si había, es un refresh.
+  const { data: previo } = await adminDb
+    .from("estudios")
+    .select("mp_access_token")
+    .eq("id", estudioId)
+    .single();
+  const evento = previo?.mp_access_token ? "token_refrescado" : "conectada";
+
   await adminDb
     .from("estudios")
     .update({
@@ -120,8 +143,11 @@ export async function guardarTokens(estudioId: string, t: TokenResponse) {
       mp_refresh_token: cifrar(t.refresh_token),
       mp_user_id: String(t.user_id),
       mp_token_expira: new Date(Date.now() + t.expires_in * 1000).toISOString(),
+      mp_alerta: null,
     })
     .eq("id", estudioId);
+
+  await auditar(estudioId, evento, `user_id ${String(t.user_id)}`);
 }
 
 export async function desconectar(estudioId: string) {
@@ -132,11 +158,13 @@ export async function desconectar(estudioId: string) {
       mp_refresh_token: null,
       mp_user_id: null,
       mp_token_expira: null,
+      mp_alerta: null,
     })
     .eq("id", estudioId);
+  await auditar(estudioId, "desconectada");
 }
 
-/** Access token vigente del estudio (refresca solo si está por vencer). null si no conectó. */
+/** Access token vigente del estudio. null si no conectó o si el refresh falló (queda mp_alerta). */
 export async function accessTokenDe(estudioId: string): Promise<string | null> {
   const { data } = await adminDb
     .from("estudios")
@@ -144,17 +172,31 @@ export async function accessTokenDe(estudioId: string): Promise<string | null> {
     .eq("id", estudioId)
     .single();
   if (!data?.mp_access_token) return null;
+
   const expira = data.mp_token_expira
     ? new Date(data.mp_token_expira).getTime()
     : 0;
-  if (
-    expira &&
-    Date.now() > expira - 24 * 3600 * 1000 &&
-    data.mp_refresh_token
-  ) {
-    const t = await refrescarToken(descifrar(data.mp_refresh_token));
-    await guardarTokens(estudioId, t);
-    return t.access_token;
+  const porVencer = expira > 0 && Date.now() > expira - 24 * 3600 * 1000;
+
+  if (porVencer && data.mp_refresh_token) {
+    try {
+      const t = await refrescarToken(descifrar(data.mp_refresh_token));
+      await guardarTokens(estudioId, t);
+      return t.access_token;
+    } catch (e) {
+      // La dueña revocó el permiso en MP o el refresh murió: avisarle, no fallar en silencio.
+      console.error("[mp oauth] refresh falló:", e);
+      await adminDb
+        .from("estudios")
+        .update({ mp_alerta: "reconectar" })
+        .eq("id", estudioId);
+      await auditar(
+        estudioId,
+        "refresh_fallido",
+        e instanceof Error ? e.message : "error desconocido",
+      );
+      return null;
+    }
   }
   return descifrar(data.mp_access_token);
 }

@@ -9,13 +9,31 @@ type Props = {
   conectado: boolean;
   mpUserId: string | null;
   expira: string | null;
+  alerta: string | null;
+  historial: { evento: string; creado_en: string }[];
   aviso: string | null;
+};
+
+const ICONO_EVENTO: Record<string, string> = {
+  conectada: "✅",
+  desconectada: "🚪",
+  token_refrescado: "🔄",
+  refresh_fallido: "⚠️",
+};
+
+const TEXTO_EVENTO: Record<string, string> = {
+  conectada: "Cuenta conectada",
+  desconectada: "Cuenta desconectada",
+  token_refrescado: "Permiso renovado automáticamente",
+  refresh_fallido: "No se pudo renovar el permiso",
 };
 
 export default function MercadoPagoClient({
   conectado,
   mpUserId,
   expira,
+  alerta,
+  historial,
   aviso,
 }: Props) {
   const tema = useTema();
@@ -57,6 +75,25 @@ export default function MercadoPagoClient({
             },
           ]}
         />
+
+        {/* 🚨 HARDENING 4: alerta de reconexión */}
+        {alerta === "reconectar" && (
+          <div className="mt-6 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5">
+            <p className="font-semibold text-rose-400">
+              ⚠️ No pudimos renovar el permiso con MercadoPago
+            </p>
+            <p className={`mt-1 text-sm ${tema.texto2}`}>
+              Puede que hayas revocado el acceso desde tu cuenta de MP. Hasta
+              que reconectes, las señas no se pueden cobrar online.
+            </p>
+            <Link
+              href="/api/mp/conectar"
+              className={`${tema.btnPrimario} mt-4 inline-flex items-center gap-2`}
+            >
+              🔁 Reconectar ahora
+            </Link>
+          </div>
+        )}
 
         {/* Estado de la conexión */}
         <div
@@ -150,6 +187,43 @@ export default function MercadoPagoClient({
             </div>
           )}
         </div>
+
+        {/* 📜 HARDENING 3: últimos movimientos de la conexión */}
+        {historial.length > 0 && (
+          <section
+            className={`${tema.tarjeta} mt-6 rounded-2xl border ${tema.borde} p-6`}
+          >
+            <h2 className={`mb-4 font-semibold ${tema.texto}`}>
+              📜 Últimos movimientos de tu conexión
+            </h2>
+            <ul className="space-y-2">
+              {historial.map((h, i) => (
+                <li
+                  key={i}
+                  className={`flex items-center justify-between rounded-xl ${tema.suave} px-4 py-3 text-sm`}
+                >
+                  <span className={tema.texto}>
+                    {ICONO_EVENTO[h.evento] ?? "•"}{" "}
+                    {TEXTO_EVENTO[h.evento] ?? h.evento}
+                  </span>
+                  <span className={`text-xs ${tema.texto2}`}>
+                    {new Date(h.creado_en).toLocaleString("es-AR", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className={`mt-3 text-xs ${tema.texto2}`}>
+              Registro de seguridad: quién conectó, cuándo se renovó el permiso
+              y si algo falló. Si ves un movimiento que no reconocés, desconectá
+              y avisale a soporte.
+            </p>
+          </section>
+        )}
 
         {/* 🔐 HARDENING 1: cartel de seguridad para la dueña */}
         <section

@@ -11,21 +11,36 @@ export default async function MercadoPagoPage({
   const estudioId = await obtenerEstudioDeSesion();
   if (!estudioId) redirect("/login");
   const params = await searchParams;
+
   const { data } = await adminDb
     .from("estudios")
-    .select("mp_access_token, mp_user_id, mp_token_expira")
+    .select("mp_access_token, mp_user_id, mp_token_expira, mp_alerta")
     .eq("id", estudioId)
     .single();
+
+  const { data: historial } = await adminDb
+    .from("mp_auditoria")
+    .select("evento, creado_en")
+    .eq("estudio_id", estudioId)
+    .order("creado_en", { ascending: false })
+    .limit(5);
+
   const aviso = params.ok
     ? "ok"
     : typeof params.error === "string"
       ? params.error
       : null;
+
   return (
     <MercadoPagoClient
       conectado={Boolean(data?.mp_access_token)}
       mpUserId={data?.mp_user_id ?? null}
       expira={data?.mp_token_expira ?? null}
+      alerta={data?.mp_alerta ?? null}
+      historial={(historial ?? []).map((h) => ({
+        evento: h.evento,
+        creado_en: h.creado_en,
+      }))}
       aviso={aviso}
     />
   );
