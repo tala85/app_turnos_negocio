@@ -85,9 +85,9 @@ const LIBRE_LIMPIO = {
 // ── Cron ────────────────────────────────────────────────
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
-  const secretUrl = new URL(req.url).searchParams.get("secret");
-  const esperado = `Bearer ${process.env.CRON_SECRET}`;
-  if (auth !== esperado && secretUrl !== process.env.CRON_SECRET) {
+  const secretParam = new URL(req.url).searchParams.get("secret");
+  const esperado = process.env.CRON_SECRET;
+  if (auth !== `Bearer ${esperado}` && secretParam !== esperado) {
     return NextResponse.json(
       { ok: false, mensaje: "No autorizado" },
       { status: 401 },
