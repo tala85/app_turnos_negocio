@@ -5,6 +5,8 @@ import Image from "next/image";
 import type { CSSProperties } from "react";
 import ReservaForm from "@/components/ReservaForm";
 
+export const dynamic = "force-dynamic";
+
 const YEAR = new Date().getFullYear();
 
 // Cliente público para lecturas

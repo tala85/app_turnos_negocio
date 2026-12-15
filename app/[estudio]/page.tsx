@@ -6,6 +6,8 @@ import RedesSociales from "@/components/ui/RedesSociales";
 import BannerCampanas from "@/components/BannerCampanas";
 import { adminDb } from "@/lib/supabase/admin";
 
+export const dynamic = "force-dynamic";
+
 const YEAR = new Date().getFullYear();
 
 const CSS = `

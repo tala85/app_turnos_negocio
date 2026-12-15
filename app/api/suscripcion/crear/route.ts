@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { adminDb } from "@/lib/supabase/admin";
 import { precioPlan } from "@/lib/precio";
 
@@ -21,12 +22,11 @@ export async function POST(req: NextRequest) {
         { ok: false, mensaje: "Estudio no encontrado" },
         { status: 404 },
       );
-    if (estudio.estado !== "aprobado") {
+    if (estudio.estado !== "aprobado")
       return NextResponse.json(
         { ok: false, mensaje: "El estudio no está activo" },
         { status: 403 },
       );
-    }
 
     // 💰 La suscripción la cobra la PLATAFORMA (tu cuenta), no el estudio.
     const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
@@ -36,38 +36,44 @@ export async function POST(req: NextRequest) {
         { status: 500 },
       );
 
-    const precio = await precioPlan();
+    const precio = Number(await precioPlan()).toFixed(2); // string con 2 decimales
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://turnopro.net.ar";
 
+    // 🆕 Body de Orders API (Checkout Pro)
     const payload = {
+      type: "online",
+      processing_mode: "manual",
+      capture_mode: "automatic_async",
+      total_amount: precio,
+      external_reference: `suscripcion_${estudio.id}`, // 🆕 guion bajo, no ":"
+      description: `Suscripción TurnosPro · Plan Esencial (30 días) · ${estudio.nombre}`,
       items: [
         {
           title: `Suscripción TurnosPro · Plan Esencial (30 días) · ${estudio.nombre}`,
           quantity: 1,
           unit_price: precio,
-          currency_id: "ARS",
         },
       ],
-      external_reference: `suscripcion:${estudio.id}`,
-      back_urls: {
-        success: `${appUrl}/plan/${slug}?pago=ok`,
-        failure: `${appUrl}/plan/${slug}?pago=fallo`,
-        pending: `${appUrl}/plan/${slug}?pago=pendiente`,
+      config: {
+        online: {
+          success_url: `${appUrl}/plan/${slug}?pago=ok`,
+          failure_url: `${appUrl}/plan/${slug}?pago=fallo`,
+          pending_url: `${appUrl}/plan/${slug}?pago=pendiente`,
+          auto_return: "approved",
+          callback_url: `${appUrl}/api/pago/webhook`,
+        },
       },
-      notification_url: `${appUrl}/api/pago/webhook`,
     };
 
-    const res = await fetch(
-      "https://api.mercadopago.com/checkout/preferences",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
+    const res = await fetch("https://api.mercadopago.com/v1/orders", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": randomUUID(), // nueva por cada cobro (renovaciones mensuales)
       },
-    );
+      body: JSON.stringify(payload),
+    });
     const data = await res.json();
     if (!res.ok) {
       console.error("[suscripcion/crear] MP:", res.status, data);
@@ -79,7 +85,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      initPoint: data.init_point || data.sandbox_init_point,
+      initPoint: data.checkout_url, // 🆕 antes init_point, ahora checkout_url
     });
   } catch (e) {
     console.error("[suscripcion/crear]", e);

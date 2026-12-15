@@ -83,8 +83,13 @@ export async function POST(req: Request) {
     const ref = String(payment.external_reference ?? "");
 
     // 💰 RAMA SUSCRIPCIÓN: la dueña le pagó a la plataforma
-    if (ref.startsWith("suscripcion:")) {
-      const estudioId = ref.slice("suscripcion:".length);
+    const prefSus = ref.startsWith("suscripcion:")
+      ? "suscripcion:"
+      : ref.startsWith("suscripcion_")
+        ? "suscripcion_"
+        : null;
+    if (prefSus) {
+      const estudioId = ref.slice(prefSus.length);
 
       const { data: ya } = await adminDb
         .from("pagos")
