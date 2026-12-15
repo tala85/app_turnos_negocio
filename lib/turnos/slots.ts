@@ -1,8 +1,3 @@
-// Valida que los slots (horarios) elegidos por el cliente sean correctos:
-// 1. Que sean del mismo estudio
-// 2. Que sean consecutivos (uno detrás del otro)
-// 3. Que la duración total cubra el servicio elegido
-
 type Rango = {
   inicio: string;
   fin: string;
