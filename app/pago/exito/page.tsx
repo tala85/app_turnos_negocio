@@ -12,6 +12,7 @@ type DatosReserva = {
   fecha: string;
   hora: string;
   telefonoEstudio: string;
+  codigo?: string;
 };
 
 function getDatosIniciales(): DatosReserva | null {
@@ -41,7 +42,7 @@ export default function ExitoPage() {
   const generarMensajeWhatsApp = () => {
     if (!datos) return "";
     return (
-      `¡Hola! Soy ${datos.clienteNombre} ${datos.clienteApellido}.%0A%0A` +
+      `¡Hola! Soy ${datos.clienteNombre} ${datos.clienteApellido}. Reserva Nro ${datos.codigo ?? ""}.%0A%0A` +
       `Acabo de reservar un turno:%0A` +
       `📅 Fecha: ${datos.fecha}%0A` +
       ` Hora: ${datos.hora}%0A` +

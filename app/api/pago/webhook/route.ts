@@ -174,7 +174,7 @@ export async function POST(req: Request) {
       .eq("reserva_id", reservaId);
     await adminDb
       .from("reservas")
-      .update({ estado: "pagada" })
+      .update({ estado: "pagada", metodo_cobro: "mp" })
       .eq("id", reservaId);
     await adminDb.from("pagos").insert({
       estudio_id: reserva.estudio_id,

@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
 
   const { data: reserva } = await adminDb
     .from("reservas")
-    .select("id, estudio_id, estado")
+    .select("id, estudio_id, estado, turno_ids, codigo")
     .eq("id", reservaId)
     .single();
   if (!reserva)
@@ -25,6 +25,10 @@ export async function POST(req: NextRequest) {
       { status: 409 },
     );
 
+  const turnoIds: string[] = Array.isArray(reserva.turno_ids)
+    ? reserva.turno_ids
+    : [];
+
   const { data: estudio } = await adminDb
     .from("estudios")
     .select("metodo_cobro")
@@ -32,21 +36,29 @@ export async function POST(req: NextRequest) {
     .single();
   const metodo = estudio?.metodo_cobro ?? "mp";
 
+  // Guardar en la reserva QUÉ método se usó (para el badge del panel)
+  await adminDb
+    .from("reservas")
+    .update({ metodo_cobro: metodo })
+    .eq("id", reservaId);
+
   if (metodo === "sin_sena") {
-    // Turno fijo al instante: ocupa el slot sin pago.
     await adminDb
       .from("turnos")
       .update({ estado: "confirmado", bloqueo_hasta: null })
-      .eq("reserva_id", reservaId);
+      .in("id", turnoIds);
   } else if (metodo === "transferencia" || metodo === "efectivo") {
-    // Mantiene el slot reservado 24 h esperando confirmación manual de la dueña.
     const hasta = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
     await adminDb
       .from("turnos")
       .update({ bloqueo_hasta: hasta })
-      .eq("reserva_id", reservaId)
+      .in("id", turnoIds)
       .eq("estado", "bloqueado");
   }
 
-  return NextResponse.json({ ok: true, metodo });
+  return NextResponse.json({
+    ok: true,
+    metodo,
+    codigo: reserva.codigo ?? reservaId,
+  });
 }

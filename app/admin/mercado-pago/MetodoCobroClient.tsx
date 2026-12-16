@@ -35,7 +35,7 @@ const OPCIONES: {
     icono: "🏦",
     titulo: "Transferencia",
     desc: "Muestra tu alias/CBU y la clienta transfiere. Vos confirmás al ver el dinero.",
-    badge: "0% comisión",
+    badge: "0% comisión · verificar comprobante ",
     badgeClass: "bg-emerald-500/10 text-emerald-500 ring-1 ring-emerald-500/25",
   },
   {
@@ -43,7 +43,7 @@ const OPCIONES: {
     icono: "💵",
     titulo: "Efectivo en el local",
     desc: "Reserva sin pagar online y abona al llegar. Vos confirmás al cobrar.",
-    badge: "0% · riesgo no-show",
+    badge: "0% comisión · riesgo: puede no asistir",
     badgeClass: "bg-sky-500/10 text-sky-500 ring-1 ring-sky-500/25",
   },
   {
@@ -51,7 +51,7 @@ const OPCIONES: {
     icono: "🤝",
     titulo: "Sin seña",
     desc: "El turno queda fijo al instante. Vos podés desaprobar y liberarlo.",
-    badge: "0% · riesgo no-show",
+    badge: "0% comisión · riesgo: puede no asistir",
     badgeClass: "bg-fuchsia-500/10 text-fuchsia-500 ring-1 ring-fuchsia-500/25",
   },
 ];
@@ -155,6 +155,11 @@ export default function MetodoCobroClient({ inicial }: Props) {
           );
         })}
       </div>
+
+      <p className={`mt-3 text-xs ${tema.texto2}`}>
+        💡 Sin pago por adelantado, alguna clienta puede no presentarse. Tu
+        confirmación manual es el filtro que lo evita.
+      </p>
 
       {metodo === "transferencia" && (
         <div
