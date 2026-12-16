@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/supabase/admin";
 import { obtenerEstudioDeSesion } from "@/lib/auth";
 import MercadoPagoClient from "./MercadoPagoClient";
+import MetodoCobroClient from "./MetodoCobroClient";
 import AvisoComisionesMP from "@/components/AvisoComisionesMP";
 
 export default async function MercadoPagoPage({
@@ -15,7 +16,9 @@ export default async function MercadoPagoPage({
 
   const { data } = await adminDb
     .from("estudios")
-    .select("mp_access_token, mp_user_id, mp_token_expira, mp_alerta")
+    .select(
+      "mp_access_token, mp_user_id, mp_token_expira, mp_alerta, metodo_cobro, alias_transferencia, cbu_cvu, titular_transferencia",
+    )
     .eq("id", estudioId)
     .single();
 
@@ -35,7 +38,7 @@ export default async function MercadoPagoPage({
   return (
     <>
       <div className="bg-zinc-950 px-4 pt-6">
-        <div className="mx-auto w-full max-w-5xl">
+        <div className="mx-auto w-full max-w-4xl">
           <AvisoComisionesMP />
         </div>
       </div>
@@ -50,6 +53,22 @@ export default async function MercadoPagoPage({
         }))}
         aviso={aviso}
       />
+      <div className="bg-zinc-950 px-4 pb-10">
+        <div className="mx-auto w-full max-w-4xl">
+          <MetodoCobroClient
+            inicial={{
+              metodo_cobro: (data?.metodo_cobro ?? "mp") as
+                | "mp"
+                | "transferencia"
+                | "efectivo"
+                | "sin_sena",
+              alias_transferencia: data?.alias_transferencia ?? null,
+              cbu_cvu: data?.cbu_cvu ?? null,
+              titular_transferencia: data?.titular_transferencia ?? null,
+            }}
+          />
+        </div>
+      </div>
     </>
   );
 }
