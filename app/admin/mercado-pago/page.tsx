@@ -34,8 +34,10 @@ export default async function MercadoPagoPage({
 
   return (
     <>
-      <div className="mx-auto w-full max-w-5xl px-4 pt-4">
-        <AvisoComisionesMP />
+      <div className="bg-zinc-950 px-4 pt-6">
+        <div className="mx-auto w-full max-w-5xl">
+          <AvisoComisionesMP />
+        </div>
       </div>
       <MercadoPagoClient
         conectado={Boolean(data?.mp_access_token)}
