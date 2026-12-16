@@ -105,7 +105,7 @@ const GRUPOS: {
 }[] = [
   {
     estado: "bloqueada",
-    titulo: "Pendientes de pago",
+    titulo: "Pendientes",
     icono: "⏳",
     tono: "text-amber-400",
     ring: "ring-amber-500/25",
@@ -162,6 +162,13 @@ const nombreDe = (r: Reserva) =>
 function inicioDeHoy(): Date {
   const n = new Date();
   return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+}
+
+// Las pendientes (sin confirmar ni pagar) viven SIEMPRE en la pantalla
+// principal, sin importar de qué día sean, para que no se pierdan.
+function enActivas(r: Reserva): boolean {
+  if (r.estado === "bloqueada" || r.estado === "pagada") return true;
+  return new Date(r.created_at) >= inicioDeHoy();
 }
 
 /* ─────────────────────────  UI atoms  ───────────────────────── */
@@ -526,16 +533,12 @@ export default function ReservasClient({
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
   }, []);
 
-  const inicioHoy = useMemo(() => inicioDeHoy(), []);
-
   const visibles = useMemo(() => {
     let list = reservas
       .filter((r) => !eliminadas.has(r.id))
       .map((r) => (overrides[r.id] ? { ...r, estado: overrides[r.id] } : r));
     list = list.filter((r) =>
-      vista === "activas"
-        ? new Date(r.created_at) >= inicioHoy
-        : new Date(r.created_at) < inicioHoy,
+      vista === "activas" ? enActivas(r) : !enActivas(r),
     );
     if (filtro !== "todas") list = list.filter((r) => r.estado === filtro);
     const q = busqueda.trim().toLowerCase();
@@ -555,27 +558,14 @@ export default function ReservasClient({
     if (orden === "nombre")
       sorted.sort((a, b) => nombreDe(a).localeCompare(nombreDe(b)));
     return sorted;
-  }, [
-    reservas,
-    eliminadas,
-    overrides,
-    vista,
-    filtro,
-    busqueda,
-    orden,
-    inicioHoy,
-  ]);
+  }, [reservas, eliminadas, overrides, vista, filtro, busqueda, orden]);
 
   const baseVista = useMemo(() => {
     return reservas
       .filter((r) => !eliminadas.has(r.id))
       .map((r) => (overrides[r.id] ? { ...r, estado: overrides[r.id] } : r))
-      .filter((r) =>
-        vista === "activas"
-          ? new Date(r.created_at) >= inicioHoy
-          : new Date(r.created_at) < inicioHoy,
-      );
-  }, [reservas, eliminadas, overrides, vista, inicioHoy]);
+      .filter((r) => (vista === "activas" ? enActivas(r) : !enActivas(r)));
+  }, [reservas, eliminadas, overrides, vista]);
 
   const aplicarEstado = useCallback(
     async (id: string, estado: string) => {
