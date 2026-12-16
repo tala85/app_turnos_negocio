@@ -566,6 +566,17 @@ export default function ReservasClient({
     inicioHoy,
   ]);
 
+  const baseVista = useMemo(() => {
+    return reservas
+      .filter((r) => !eliminadas.has(r.id))
+      .map((r) => (overrides[r.id] ? { ...r, estado: overrides[r.id] } : r))
+      .filter((r) =>
+        vista === "activas"
+          ? new Date(r.created_at) >= inicioHoy
+          : new Date(r.created_at) < inicioHoy,
+      );
+  }, [reservas, eliminadas, overrides, vista, inicioHoy]);
+
   const aplicarEstado = useCallback(
     async (id: string, estado: string) => {
       const prev = reservas.find((r) => r.id === id)?.estado ?? overrides[id];
@@ -963,12 +974,8 @@ export default function ReservasClient({
                 const g = GRUPOS.find((x) => x.estado === f);
                 const count =
                   f === "todas"
-                    ? visibles.length
-                    : reservas.filter(
-                        (r) =>
-                          !eliminadas.has(r.id) &&
-                          (overrides[r.id] ?? r.estado) === f,
-                      ).length;
+                    ? baseVista.length
+                    : baseVista.filter((r) => r.estado === f).length;
                 return (
                   <button
                     key={f}
