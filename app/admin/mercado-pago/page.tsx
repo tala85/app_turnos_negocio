@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/supabase/admin";
 import { obtenerEstudioDeSesion } from "@/lib/auth";
 import MercadoPagoClient from "./MercadoPagoClient";
+import AvisoComisionesMP from "@/components/AvisoComisionesMP";
 
 export default async function MercadoPagoPage({
   searchParams,
@@ -32,16 +33,21 @@ export default async function MercadoPagoPage({
       : null;
 
   return (
-    <MercadoPagoClient
-      conectado={Boolean(data?.mp_access_token)}
-      mpUserId={data?.mp_user_id ?? null}
-      expira={data?.mp_token_expira ?? null}
-      alerta={data?.mp_alerta ?? null}
-      historial={(historial ?? []).map((h) => ({
-        evento: h.evento,
-        creado_en: h.creado_en,
-      }))}
-      aviso={aviso}
-    />
+    <>
+      <div className="mx-auto w-full max-w-5xl px-4 pt-4">
+        <AvisoComisionesMP />
+      </div>
+      <MercadoPagoClient
+        conectado={Boolean(data?.mp_access_token)}
+        mpUserId={data?.mp_user_id ?? null}
+        expira={data?.mp_token_expira ?? null}
+        alerta={data?.mp_alerta ?? null}
+        historial={(historial ?? []).map((h) => ({
+          evento: h.evento,
+          creado_en: h.creado_en,
+        }))}
+        aviso={aviso}
+      />
+    </>
   );
 }

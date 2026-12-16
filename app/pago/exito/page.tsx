@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react"; // ✅ Sacar useEffect del import
+import { useState } from "react";
 import Link from "next/link";
 
 type DatosReserva = {
@@ -16,7 +16,6 @@ type DatosReserva = {
 
 function getDatosIniciales(): DatosReserva | null {
   if (typeof window === "undefined") return null;
-
   const datosGuardados = sessionStorage.getItem("reservaExitosa");
   if (datosGuardados) {
     const datos = JSON.parse(datosGuardados);
@@ -26,23 +25,31 @@ function getDatosIniciales(): DatosReserva | null {
   return null;
 }
 
+function getSlugInicial(): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get("slug");
+}
+
 export default function ExitoPage() {
-  const datos = useState<DatosReserva | null>(getDatosIniciales())[0]; // ✅ Solo usamos el primer valor
+  const datos = useState<DatosReserva | null>(getDatosIniciales())[0];
+  const slug = useState<string | null>(getSlugInicial())[0];
+  const volverHref = slug ? `/${slug}` : "/";
+  const volverLabel = slug
+    ? "Volver a la vitrina del estudio"
+    : "Volver al inicio";
 
   const generarMensajeWhatsApp = () => {
     if (!datos) return "";
-
-    const mensaje =
+    return (
       `¡Hola! Soy ${datos.clienteNombre} ${datos.clienteApellido}.%0A%0A` +
       `Acabo de reservar un turno:%0A` +
       `📅 Fecha: ${datos.fecha}%0A` +
-      `⏰ Hora: ${datos.hora}%0A` +
+      ` Hora: ${datos.hora}%0A` +
       `💅 Servicios: ${datos.servicios.join(", ")}%0A` +
       `💰 Total: $${datos.total.toLocaleString("es-AR")}%0A` +
       `✅ Seña pagada: $${datos.sena.toLocaleString("es-AR")}%0A%0A` +
-      `¡Gracias!`;
-
-    return mensaje;
+      `¡Gracias!`
+    );
   };
 
   if (!datos) {
@@ -56,10 +63,10 @@ export default function ExitoPage() {
             Tu reserva fue confirmada correctamente.
           </p>
           <Link
-            href="/"
+            href={volverHref}
             className="bg-pink-500 text-white px-6 py-3 rounded-lg hover:bg-pink-600"
           >
-            Volver al inicio
+            {volverLabel}
           </Link>
         </div>
       </div>
@@ -112,10 +119,10 @@ export default function ExitoPage() {
         </a>
 
         <Link
-          href="/"
+          href={volverHref}
           className="block w-full bg-gray-200 text-gray-700 text-center py-3 rounded-lg hover:bg-gray-300"
         >
-          Volver al inicio
+          {volverLabel}
         </Link>
       </div>
     </div>

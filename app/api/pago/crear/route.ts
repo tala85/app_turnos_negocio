@@ -49,8 +49,16 @@ export async function POST(req: Request) {
       );
     }
 
+    // 🆕 Slug del estudio, para que el "Volver" post-pago vaya a SU vitrina
+    const { data: est } = await adminDb
+      .from("estudios")
+      .select("slug")
+      .eq("id", reserva.estudio_id)
+      .single();
+    const slug = est?.slug ?? "";
+
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
-    const monto = Number(reserva.sena).toFixed(2); // 🔒 monto REAL de la BD, como string
+    const monto = Number(reserva.sena).toFixed(2);
 
     // 🆕 Body de Orders API (Checkout Pro)
     const payload = {
@@ -58,7 +66,7 @@ export async function POST(req: Request) {
       processing_mode: "manual",
       capture_mode: "automatic_async",
       total_amount: monto,
-      external_reference: reservaId, // UUID: solo letras/números/guiones → válido
+      external_reference: reservaId,
       description: `Seña - ${reserva.cliente_nombre} ${reserva.cliente_apellido}`,
       items: [
         {
@@ -69,9 +77,9 @@ export async function POST(req: Request) {
       ],
       config: {
         online: {
-          success_url: `${appUrl}/pago/exito?reservaId=${reservaId}`,
-          failure_url: `${appUrl}/pago/fallo?reservaId=${reservaId}`,
-          pending_url: `${appUrl}/pago/pendiente?reservaId=${reservaId}`,
+          success_url: `${appUrl}/pago/exito?reservaId=${reservaId}&slug=${slug}`,
+          failure_url: `${appUrl}/pago/fallo?reservaId=${reservaId}&slug=${slug}`,
+          pending_url: `${appUrl}/pago/pendiente?reservaId=${reservaId}&slug=${slug}`,
           auto_return: "approved",
           callback_url: `${appUrl}/api/pago/webhook`,
         },
@@ -83,7 +91,7 @@ export async function POST(req: Request) {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
-        "X-Idempotency-Key": reservaId, // evita órdenes duplicadas por reintento
+        "X-Idempotency-Key": reservaId,
       },
       body: JSON.stringify(payload),
     });
@@ -98,7 +106,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // Guardamos el order_id (reusamos la columna mp_preference_id para no migrar schema)
     await adminDb
       .from("reservas")
       .update({ mp_preference_id: data.id })
@@ -106,7 +113,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      initPoint: data.checkout_url, // 🆕 antes init_point, ahora checkout_url
+      initPoint: data.checkout_url,
       preferenceId: data.id,
     });
   } catch (e: unknown) {
