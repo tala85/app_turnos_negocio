@@ -17,6 +17,7 @@ import SyncStatus from "@/components/admin/SyncStatus";
 import { useColaMutaciones } from "@/hooks/useColaMutaciones";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import ActivarNotificaciones from "@/components/admin/ActivarNotificaciones";
+import BadgeMetodoCobro from "@/components/admin/BadgeMetodoCobro";
 
 export type Reserva = {
   id: string;
@@ -28,6 +29,8 @@ export type Reserva = {
   estado: string;
   total: number;
   sena: number;
+  codigo?: string;
+  metodo_cobro?: string;
   mp_preference_id?: string;
   mp_payment_id?: string;
   servicio_ids?: string[];
@@ -305,6 +308,21 @@ function DrawerDetalles({
           <button onClick={onClose} className={`${tema.btnNeutro} !h-9 !px-3`}>
             ✕
           </button>
+        </div>
+
+        <div
+          className={`mb-4 rounded-xl border ${tema.borde} ${tema.suave} p-4 text-sm`}
+        >
+          <div className="flex items-center justify-between">
+            <span className={tema.texto2}>Nro de reserva</span>
+            <span className={`font-mono font-semibold ${tema.texto}`}>
+              {detalles.codigo ?? "—"}
+            </span>
+          </div>
+          <div className="mt-2 flex items-center justify-between">
+            <span className={tema.texto2}>Método de cobro</span>
+            <BadgeMetodoCobro metodo={detalles.metodo_cobro ?? null} />
+          </div>
         </div>
 
         <div
@@ -637,8 +655,12 @@ export default function ReservasClient({
   const verDetalles = async (id: string) => {
     try {
       const res = await fetch(`/api/admin/reservas/${id}`);
-      const data = await res.json();
-      if (data.ok) setDetalles(data.reserva);
+      const data = (await res.json()) as {
+        ok: boolean;
+        mensaje?: string;
+        reserva?: ReservaDetalles;
+      };
+      if (data.ok && data.reserva) setDetalles(data.reserva);
       else pushToast(data.mensaje || "Error al cargar detalles");
     } catch {
       pushToast("Error de conexión");
@@ -1041,10 +1063,22 @@ export default function ReservasClient({
                             {formatearFecha(r.created_at)}
                           </td>
                           <td className={`px-4 py-3 text-sm ${tema.texto}`}>
-                            <span className="font-medium">{nombreDe(r)}</span>
-                            {pendientes.has(r.id) && (
-                              <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-400">
-                                ⏳ offline
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium">{nombreDe(r)}</span>
+                              <BadgeMetodoCobro
+                                metodo={r.metodo_cobro ?? null}
+                              />
+                              {pendientes.has(r.id) && (
+                                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-400">
+                                  ⏳ offline
+                                </span>
+                              )}
+                            </div>
+                            {r.codigo && (
+                              <span
+                                className={`mt-1 block font-mono text-xs ${tema.texto2}`}
+                              >
+                                🏷️ {r.codigo}
                               </span>
                             )}
                             <span className={`block text-xs ${tema.texto2}`}>
@@ -1121,11 +1155,21 @@ export default function ReservasClient({
                             className="mt-1 h-4 w-4 accent-[#EC4899]"
                           />
                           <span>
-                            <span
-                              className={`block font-semibold ${tema.texto}`}
-                            >
-                              {nombreDe(r)}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={`font-semibold ${tema.texto}`}>
+                                {nombreDe(r)}
+                              </span>
+                              <BadgeMetodoCobro
+                                metodo={r.metodo_cobro ?? null}
+                              />
+                            </div>
+                            {r.codigo && (
+                              <span
+                                className={`mt-1 block font-mono text-xs ${tema.texto2}`}
+                              >
+                                🏷️ {r.codigo}
+                              </span>
+                            )}
                             <span className={`block text-xs ${tema.texto2}`}>
                               DNI {r.cliente_dni}
                             </span>
