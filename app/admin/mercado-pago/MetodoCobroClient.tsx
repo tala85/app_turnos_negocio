@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTema } from "@/lib/admin/tema";
 
 type Metodo = "mp" | "transferencia" | "efectivo" | "sin_sena";
 
@@ -27,7 +28,7 @@ const OPCIONES: {
     titulo: "MercadoPago",
     desc: "La clienta paga la seña online y el turno queda confirmado solo.",
     badge: "~11,6% comisión",
-    badgeClass: "bg-amber-400/15 text-amber-300 border-amber-400/30",
+    badgeClass: "bg-amber-500/10 text-amber-500 ring-1 ring-amber-500/25",
   },
   {
     id: "transferencia",
@@ -35,27 +36,28 @@ const OPCIONES: {
     titulo: "Transferencia",
     desc: "Muestra tu alias/CBU y la clienta transfiere. Vos confirmás al ver el dinero.",
     badge: "0% comisión",
-    badgeClass: "bg-emerald-400/15 text-emerald-300 border-emerald-400/30",
+    badgeClass: "bg-emerald-500/10 text-emerald-500 ring-1 ring-emerald-500/25",
   },
   {
     id: "efectivo",
     icono: "💵",
     titulo: "Efectivo en el local",
     desc: "Reserva sin pagar online y abona al llegar. Vos confirmás al cobrar.",
-    badge: "0% comisión · riesgo no-show",
-    badgeClass: "bg-sky-400/15 text-sky-300 border-sky-400/30",
+    badge: "0% · riesgo no-show",
+    badgeClass: "bg-sky-500/10 text-sky-500 ring-1 ring-sky-500/25",
   },
   {
     id: "sin_sena",
     icono: "🤝",
     titulo: "Sin seña",
     desc: "El turno queda fijo al instante. Vos podés desaprobar y liberarlo.",
-    badge: "0% comisión · riesgo no-show",
-    badgeClass: "bg-fuchsia-400/15 text-fuchsia-300 border-fuchsia-400/30",
+    badge: "0% · riesgo no-show",
+    badgeClass: "bg-fuchsia-500/10 text-fuchsia-500 ring-1 ring-fuchsia-500/25",
   },
 ];
 
 export default function MetodoCobroClient({ inicial }: Props) {
+  const tema = useTema();
   const [metodo, setMetodo] = useState<Metodo>(inicial.metodo_cobro ?? "mp");
   const [alias, setAlias] = useState(inicial.alias_transferencia ?? "");
   const [cbu, setCbu] = useState(inicial.cbu_cvu ?? "");
@@ -103,18 +105,18 @@ export default function MetodoCobroClient({ inicial }: Props) {
       await navigator.clipboard.writeText(valor);
       setCopiado(clave);
       setTimeout(() => setCopiado(null), 1500);
-    } catch {
-      /* clipboard no disponible */
-    }
+    } catch {}
   }
 
   return (
-    <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
+    <section
+      className={`adm-in rounded-xl border p-6 ${tema.tarjeta} ${tema.borde}`}
+    >
       <header className="mb-5">
-        <h2 className="text-lg font-semibold text-zinc-100">
+        <h2 className={`text-lg font-semibold ${tema.texto}`}>
           🧭 Método de cobro de la seña
         </h2>
-        <p className="mt-1 text-sm text-zinc-400">
+        <p className={`mt-1 text-sm ${tema.texto2}`}>
           Elegí cómo querés que tus clientas abonen la seña. Se aplica a tu
           vitrina al guardar.
         </p>
@@ -128,26 +130,24 @@ export default function MetodoCobroClient({ inicial }: Props) {
               key={op.id}
               type="button"
               onClick={() => setMetodo(op.id)}
-              className={`rounded-xl border p-4 text-left transition-all ${
+              className={`rounded-xl border p-4 text-left transition-all duration-200 ${
                 activo
-                  ? "border-fuchsia-500/70 bg-fuchsia-500/10 ring-2 ring-fuchsia-500/40"
-                  : "border-zinc-800 bg-zinc-900 hover:border-zinc-600"
+                  ? "border-[#EC4899] bg-[#EC4899]/10 ring-2 ring-[#EC4899]/30"
+                  : `${tema.borde} ${tema.suave} hover:border-[#EC4899]/50`
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="text-2xl">{op.icono}</span>
                 <span
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${op.badgeClass}`}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${op.badgeClass}`}
                 >
                   {op.badge}
                 </span>
               </div>
-              <p className="mt-2 font-semibold text-zinc-100">{op.titulo}</p>
-              <p className="mt-1 text-sm text-zinc-400">{op.desc}</p>
+              <p className={`mt-2 font-semibold ${tema.texto}`}>{op.titulo}</p>
+              <p className={`mt-1 text-sm ${tema.texto2}`}>{op.desc}</p>
               <p
-                className={`mt-2 text-xs font-semibold ${
-                  activo ? "text-fuchsia-300" : "text-zinc-500"
-                }`}
+                className={`mt-2 text-xs font-semibold ${activo ? "text-[#EC4899]" : tema.texto2}`}
               >
                 {activo ? "● Seleccionado" : "○ Elegir"}
               </p>
@@ -157,38 +157,40 @@ export default function MetodoCobroClient({ inicial }: Props) {
       </div>
 
       {metodo === "transferencia" && (
-        <div className="mt-5 grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 sm:grid-cols-2">
+        <div
+          className={`mt-5 grid gap-3 rounded-xl border p-4 sm:grid-cols-2 ${tema.borde} ${tema.suave}`}
+        >
           <label className="block text-sm">
-            <span className="mb-1 block text-zinc-300">Alias</span>
+            <span className={`mb-1 block ${tema.texto2}`}>Alias</span>
             <input
               value={alias}
               onChange={(e) => setAlias(e.target.value)}
               placeholder="mi.estudio.mp"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 outline-none focus:border-fuchsia-500"
+              className={`w-full border px-3 py-2 ${tema.input}`}
             />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block text-zinc-300">CBU / CVU</span>
+            <span className={`mb-1 block ${tema.texto2}`}>CBU / CVU</span>
             <input
               value={cbu}
               onChange={(e) => setCbu(e.target.value)}
               placeholder="0000003100000000000000"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 outline-none focus:border-fuchsia-500"
+              className={`w-full border px-3 py-2 ${tema.input}`}
             />
           </label>
           <label className="block text-sm sm:col-span-2">
-            <span className="mb-1 block text-zinc-300">
+            <span className={`mb-1 block ${tema.texto2}`}>
               Titular de la cuenta
             </span>
             <input
               value={titular}
               onChange={(e) => setTitular(e.target.value)}
               placeholder="Nombre y apellido / razón social"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 outline-none focus:border-fuchsia-500"
+              className={`w-full border px-3 py-2 ${tema.input}`}
             />
           </label>
           {transferenciaIncompleta && (
-            <p className="text-sm text-red-400 sm:col-span-2">
+            <p className="text-sm text-red-500 sm:col-span-2">
               Cargá al menos un alias o un CBU/CVU para poder guardar.
             </p>
           )}
@@ -200,15 +202,13 @@ export default function MetodoCobroClient({ inicial }: Props) {
           type="button"
           onClick={guardar}
           disabled={guardando || transferenciaIncompleta}
-          className="rounded-full bg-gradient-to-r from-pink-500 to-fuchsia-600 px-6 py-2.5 font-semibold text-white shadow-lg shadow-fuchsia-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+          className={tema.btnPrimario}
         >
           {guardando ? "Guardando…" : "Guardar método de cobro"}
         </button>
         {msg && (
           <span
-            className={`text-sm font-medium ${
-              msg.tipo === "ok" ? "text-emerald-400" : "text-red-400"
-            }`}
+            className={`text-sm font-medium ${msg.tipo === "ok" ? "text-emerald-500" : "text-red-500"}`}
           >
             {msg.tipo === "ok" ? "✅ " : "⚠️ "}
             {msg.texto}
@@ -216,75 +216,87 @@ export default function MetodoCobroClient({ inicial }: Props) {
         )}
       </div>
 
-      <div className="mt-6 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+      <div className={`mt-6 rounded-xl border p-4 ${tema.borde} ${tema.suave}`}>
+        <p
+          className={`mb-3 text-xs font-semibold uppercase tracking-wide ${tema.texto2}`}
+        >
           Vista previa · así lo verá tu clienta
         </p>
-        {metodo === "mp" && (
-          <div className="rounded-lg bg-zinc-900 p-4 text-sm text-zinc-300">
-            <p className="font-semibold text-zinc-100">
-              💳 Pagar seña con MercadoPago
-            </p>
-            <p className="mt-1">
-              Pago online seguro. El turno queda confirmado automáticamente.
-            </p>
-            <p className="mt-2 text-xs text-amber-300">
-              MP retiene ~11,6% (comisión + IIBB).
-            </p>
-          </div>
-        )}
-        {metodo === "transferencia" && (
-          <div className="rounded-lg bg-zinc-900 p-4 text-sm text-zinc-300">
-            <p className="font-semibold text-zinc-100">🏦 Transferí la seña</p>
-            {titular && <p className="mt-1">Titular: {titular}</p>}
-            {alias && (
-              <p className="mt-1 flex items-center gap-2">
-                Alias: <code className="text-fuchsia-300">{alias}</code>
-                <button
-                  type="button"
-                  onClick={() => copiar(alias, "alias")}
-                  className="rounded border border-zinc-700 px-2 py-0.5 text-xs hover:border-fuchsia-500"
-                >
-                  {copiado === "alias" ? "¡Copiado!" : "Copiar"}
-                </button>
+        <div
+          className={`rounded-lg border p-4 text-sm ${tema.borde} ${tema.tarjeta} ${tema.texto2}`}
+        >
+          {metodo === "mp" && (
+            <>
+              <p className={`font-semibold ${tema.texto}`}>
+                💳 Pagar seña con MercadoPago
               </p>
-            )}
-            {cbu && (
-              <p className="mt-1 flex items-center gap-2">
-                CBU/CVU: <code className="text-fuchsia-300">{cbu}</code>
-                <button
-                  type="button"
-                  onClick={() => copiar(cbu, "cbu")}
-                  className="rounded border border-zinc-700 px-2 py-0.5 text-xs hover:border-fuchsia-500"
-                >
-                  {copiado === "cbu" ? "¡Copiado!" : "Copiar"}
-                </button>
+              <p className="mt-1">
+                Pago online seguro. El turno queda confirmado automáticamente.
               </p>
-            )}
-            <p className="mt-2 text-xs text-zinc-500">
-              Enviá el comprobante por WhatsApp. La dueña confirma al ver el
-              dinero.
-            </p>
-          </div>
-        )}
-        {metodo === "efectivo" && (
-          <div className="rounded-lg bg-zinc-900 p-4 text-sm text-zinc-300">
-            <p className="font-semibold text-zinc-100">💵 Pagás en el local</p>
-            <p className="mt-1">
-              Reservá ahora y aboná en efectivo al llegar. La dueña confirma tu
-              turno.
-            </p>
-          </div>
-        )}
-        {metodo === "sin_sena" && (
-          <div className="rounded-lg bg-zinc-900 p-4 text-sm text-zinc-300">
-            <p className="font-semibold text-zinc-100">🤝 Reservá sin seña</p>
-            <p className="mt-1">
-              Tu turno queda fijo al instante. La dueña puede confirmarlo o
-              liberarlo.
-            </p>
-          </div>
-        )}
+              <p className="mt-2 text-xs text-amber-500">
+                MP retiene ~11,6% (comisión + IIBB).
+              </p>
+            </>
+          )}
+          {metodo === "transferencia" && (
+            <>
+              <p className={`font-semibold ${tema.texto}`}>
+                🏦 Transferí la seña
+              </p>
+              {titular && <p className="mt-1">Titular: {titular}</p>}
+              {alias && (
+                <p className="mt-1 flex items-center gap-2">
+                  Alias: <code className="text-[#EC4899]">{alias}</code>
+                  <button
+                    type="button"
+                    onClick={() => copiar(alias, "alias")}
+                    className={`rounded border px-2 py-0.5 text-xs hover:border-[#EC4899] ${tema.borde}`}
+                  >
+                    {copiado === "alias" ? "¡Copiado!" : "Copiar"}
+                  </button>
+                </p>
+              )}
+              {cbu && (
+                <p className="mt-1 flex items-center gap-2">
+                  CBU/CVU: <code className="text-[#EC4899]">{cbu}</code>
+                  <button
+                    type="button"
+                    onClick={() => copiar(cbu, "cbu")}
+                    className={`rounded border px-2 py-0.5 text-xs hover:border-[#EC4899] ${tema.borde}`}
+                  >
+                    {copiado === "cbu" ? "¡Copiado!" : "Copiar"}
+                  </button>
+                </p>
+              )}
+              <p className="mt-2 text-xs">
+                Enviá el comprobante por WhatsApp. La dueña confirma al ver el
+                dinero.
+              </p>
+            </>
+          )}
+          {metodo === "efectivo" && (
+            <>
+              <p className={`font-semibold ${tema.texto}`}>
+                💵 Pagás en el local
+              </p>
+              <p className="mt-1">
+                Reservá ahora y aboná en efectivo al llegar. La dueña confirma
+                tu turno.
+              </p>
+            </>
+          )}
+          {metodo === "sin_sena" && (
+            <>
+              <p className={`font-semibold ${tema.texto}`}>
+                🤝 Reservá sin seña
+              </p>
+              <p className="mt-1">
+                Tu turno queda fijo al instante. La dueña puede confirmarlo o
+                liberarlo.
+              </p>
+            </>
+          )}
+        </div>
       </div>
     </section>
   );

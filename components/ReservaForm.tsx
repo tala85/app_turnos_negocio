@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react"; // ✅ Agregado useEffect
+import { useState, useEffect } from "react";
 import type { Servicio, Combo, ItemReserva, ClienteInput } from "@/lib/types";
 import ListaServicios from "./servicios/ListaServicios";
 import Calendario from "./turnos/Calendario";
@@ -8,106 +8,86 @@ import FormCliente from "./cliente/FormCliente";
 import ResumenReserva from "./resumen/ResumenReserva";
 import SolicitudTurno from "./SolicitudTurno";
 
+type Metodo = "mp" | "transferencia" | "efectivo" | "sin_sena";
+
 type Props = {
   estudioId: string;
   servicios: Servicio[];
   combos: Combo[];
-  colores: {
-    primario: string;
-    secundario: string;
-    fondo: string;
-  };
+  colores: { primario: string; secundario: string; fondo: string };
 };
 
-type HorarioDisponible = {
-  inicio: string;
-  fin: string;
-  slots_necesarios: number;
+type HorarioDisponible = { inicio: string; fin: string; slots_necesarios: number };
+
+type ConfigCobro = {
+  metodo: Metodo;
+  alias: string;
+  cbu: string;
+  titular: string;
 };
 
-export default function ReservaForm({
-  estudioId,
-  servicios,
-  combos,
-  colores,
-}: Props) {
+export default function ReservaForm({ estudioId, servicios, combos, colores }: Props) {
   const [serviciosElegidos, setServiciosElegidos] = useState<string[]>([]);
   const [combosElegidos, setCombosElegidos] = useState<string[]>([]);
   const [fecha, setFecha] = useState("");
-
-  // ✅ Estado para los slots de horarios del día seleccionado
   const [horariosSlots, setHorariosSlots] = useState<HorarioDisponible[]>([]);
-  const [horarioSeleccionado, setHorarioSeleccionado] =
-    useState<HorarioDisponible | null>(null);
-
-  // ✅ Estados para la configuración del admin (nombres distintos para no chocar)
+  const [horarioSeleccionado, setHorarioSeleccionado] = useState<HorarioDisponible | null>(null);
   const [horariosAdmin, setHorariosAdmin] = useState<
     { dia_semana: number; hora_inicio: string; hora_fin: string }[]
   >([]);
   const [excepcionesAdmin, setExcepcionesAdmin] = useState<
     { fecha: string; hora_inicio: string; hora_fin: string }[]
   >([]);
-
-  const [cliente, setCliente] = useState<ClienteInput>({
-    dni: "",
-    nombre: "",
-    apellido: "",
-    telefono: "",
-  });
+  const [cliente, setCliente] = useState<ClienteInput>({ dni: "", nombre: "", apellido: "", telefono: "" });
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cobro, setCobro] = useState<ConfigCobro>({ metodo: "mp", alias: "", cbu: "", titular: "" });
+  const [copiado, setCopiado] = useState<string | null>(null);
   const [reservaExitosa, setReservaExitosa] = useState<{
     reservaId: string;
     total: number;
     sena: number;
+    metodo: Metodo;
   } | null>(null);
 
-  const calcularTotal = (): {
-    items: ItemReserva[];
-    total: number;
-    sena: number;
-    minutos: number;
-  } => {
+  useEffect(() => {
+    fetch(`/api/public/metodo-cobro?estudioId=${estudioId}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok)
+          setCobro({
+            metodo: d.data.metodo_cobro ?? "mp",
+            alias: d.data.alias_transferencia ?? "",
+            cbu: d.data.cbu_cvu ?? "",
+            titular: d.data.titular_transferencia ?? "",
+          });
+      })
+      .catch(() => {});
+  }, [estudioId]);
+
+  const calcularTotal = (): { items: ItemReserva[]; total: number; sena: number; minutos: number } => {
     const items: ItemReserva[] = [];
     let total = 0;
     let minutos = 0;
-
     serviciosElegidos.forEach((id) => {
       const s = servicios.find((x) => x.id === id);
       if (s) {
-        items.push({
-          id: s.id,
-          nombre: s.nombre,
-          precio: s.precio,
-          duracion_min: s.duracion_min,
-        });
+        items.push({ id: s.id, nombre: s.nombre, precio: s.precio, duracion_min: s.duracion_min });
         total += s.precio;
         minutos += s.duracion_min;
       }
     });
-
     combosElegidos.forEach((id) => {
       const c = combos.find((x) => x.id === id);
       if (c) {
         const incluidos =
-          c.combo_servicios
-            ?.map((r) => servicios.find((s) => s.id === r.servicio_id))
-            .filter(Boolean) || [];
-        const duracionCombo = incluidos.reduce(
-          (a, s) => a + (s?.duracion_min || 0),
-          0,
-        );
-        items.push({
-          id: `combo-${c.id}`,
-          nombre: `Combo: ${c.nombre}`,
-          precio: c.precio_oferta,
-          duracion_min: duracionCombo,
-        });
+          c.combo_servicios?.map((r) => servicios.find((s) => s.id === r.servicio_id)).filter(Boolean) || [];
+        const duracionCombo = incluidos.reduce((a, s) => a + (s?.duracion_min || 0), 0);
+        items.push({ id: `combo-${c.id}`, nombre: `Combo: ${c.nombre}`, precio: c.precio_oferta, duracion_min: duracionCombo });
         total += c.precio_oferta;
         minutos += duracionCombo;
       }
     });
-
     const sena = Math.round((total * 30) / 100);
     return { items, total, sena, minutos };
   };
@@ -115,61 +95,41 @@ export default function ReservaForm({
   const { items, total, sena, minutos } = calcularTotal();
 
   const toggleServicio = (id: string) => {
-    setServiciosElegidos((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
+    setServiciosElegidos((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     setHorarioSeleccionado(null);
   };
-
   const toggleCombo = (id: string) => {
-    setCombosElegidos((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
+    setCombosElegidos((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     setHorarioSeleccionado(null);
   };
 
-  // ✅ Cargar configuración de horarios del admin
   useEffect(() => {
-    const cargarConfiguracionHorarios = async () => {
-      try {
-        const res = await fetch(`/api/admin/horarios?estudioId=${estudioId}`);
-        const data = await res.json();
-        if (data.ok) {
-          setHorariosAdmin(data.data.horarios || []);
-          setExcepcionesAdmin(data.data.excepciones || []);
+    fetch(`/api/admin/horarios?estudioId=${estudioId}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok) {
+          setHorariosAdmin(d.data.horarios || []);
+          setExcepcionesAdmin(d.data.excepciones || []);
         }
-      } catch (error) {
-        console.error("Error cargando horarios:", error);
-      }
-    };
-    cargarConfiguracionHorarios();
+      })
+      .catch(() => {});
   }, [estudioId]);
 
-  // ✅ Cargar slots disponibles para la fecha seleccionada
   const cargarHorariosDelDia = async (nuevaFecha: string) => {
     setFecha(nuevaFecha);
     setHorariosSlots([]);
     setHorarioSeleccionado(null);
     if (minutos === 0) return;
-
     try {
       const res = await fetch(
         `/api/turnos/horarios-inicio?estudioId=${estudioId}&fecha=${nuevaFecha}&duracionMin=${minutos}`,
       );
       const data = await res.json();
       if (data.ok) setHorariosSlots(data.horarios || []);
-    } catch (e) {
-      console.error("Error cargando horarios:", e);
-    }
+    } catch {}
   };
 
-  const seleccionarHorario = (horario: HorarioDisponible) =>
-    setHorarioSeleccionado(horario);
-
   const formatearHora = (iso: string) => {
-    // iso viene como "2026-11-24T09:30:00.000Z" en naive-UTC
-    // (la hora LOCAL del estudio guardada como si fuera UTC).
-    // La mostramos tal cual, SIN convertir a timezone.
     const match = iso.match(/T(\d{2}):(\d{2})/);
     if (!match) return "Hora no disponible";
     const h = parseInt(match[1], 10);
@@ -179,36 +139,35 @@ export default function ReservaForm({
     return `${h12}:${m} ${ampm}`;
   };
 
+  async function copiar(valor: string, clave: string) {
+    try {
+      await navigator.clipboard.writeText(valor);
+      setCopiado(clave);
+      setTimeout(() => setCopiado(null), 1500);
+    } catch {}
+  }
+
   const confirmarReserva = async () => {
     if (!horarioSeleccionado) {
       setError("Seleccioná un horario");
       return;
     }
-
-    // ✅ Defensa: validar que la fecha sea ISO real antes de usarla
     const inicioValido = new Date(horarioSeleccionado.inicio);
     if (isNaN(inicioValido.getTime())) {
-      setError(
-        "El horario seleccionado tiene un formato inválido. Recargá la página.",
-      );
-      setCargando(false);
+      setError("El horario seleccionado tiene un formato inválido. Recargá la página.");
       return;
     }
-
     setCargando(true);
     setError(null);
-
     try {
       const resSlots = await fetch(
         `/api/turnos/slots?estudioId=${estudioId}&inicio=${encodeURIComponent(horarioSeleccionado.inicio)}&cantidad=${horarioSeleccionado.slots_necesarios}`,
       );
       const dataSlots = await resSlots.json();
-
       if (!dataSlots.ok) {
         setError(dataSlots.mensaje || "Error al obtener slots");
         return;
       }
-
       const res = await fetch("/api/reservas/bloqueo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -220,72 +179,54 @@ export default function ReservaForm({
           cliente,
         }),
       });
-
       const data = await res.json();
-
       if (!data.ok) {
         setError(data.mensaje || "Error al reservar");
         return;
       }
 
-      if (data.requiereSena) {
-        try {
-          const datosParaWhatsApp = {
-            clienteNombre: cliente.nombre,
-            clienteApellido: cliente.apellido,
-            servicios: items.map((item) => item.nombre),
-            total: data.total,
-            sena: data.sena,
-            fecha: new Date(horarioSeleccionado.inicio).toLocaleDateString(
-              "es-AR",
-              {
-                weekday: "long",
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              },
-            ),
-            hora: formatearHora(horarioSeleccionado.inicio),
-            telefonoEstudio: "3764813696",
-          };
-
-          sessionStorage.setItem(
-            "reservaExitosa",
-            JSON.stringify(datosParaWhatsApp),
-          );
-
-          const resPago = await fetch("/api/pago/crear", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              reservaId: data.reservaId,
-              total: data.total,
-              sena: data.sena,
-              cliente,
-            }),
-          });
-
-          const dataPago = await resPago.json();
-          if (!dataPago.ok) {
-            setError(dataPago.mensaje || "Error al crear pago");
-            return;
-          }
-
-          if (dataPago.initPoint) {
-            window.location.href = dataPago.initPoint;
-          } else {
-            setError("No se pudo generar el enlace de pago");
-          }
-        } catch (e: unknown) {
-          setError(e instanceof Error ? e.message : "Error al procesar pago");
-        }
-      } else {
-        setReservaExitosa({
-          reservaId: data.reservaId,
-          total: data.total,
-          sena: data.sena,
+      // 🆕 Métodos sin MercadoPago: no redirigen a pagar; aplican el método y muestran instrucciones.
+      if (cobro.metodo !== "mp") {
+        const resMetodo = await fetch("/api/reservas/aplicar-metodo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reservaId: data.reservaId }),
         });
+        const dataMetodo = await resMetodo.json();
+        if (!dataMetodo.ok) {
+          setError(dataMetodo.mensaje || "Error al aplicar el método de cobro");
+          return;
+        }
+        setReservaExitosa({ reservaId: data.reservaId, total: data.total, sena: data.sena, metodo: cobro.metodo });
+        return;
       }
+
+      // 💳 MercadoPago (flujo original)
+      const datosParaWhatsApp = {
+        clienteNombre: cliente.nombre,
+        clienteApellido: cliente.apellido,
+        servicios: items.map((i) => i.nombre),
+        total: data.total,
+        sena: data.sena,
+        fecha: new Date(horarioSeleccionado.inicio).toLocaleDateString("es-AR", {
+          weekday: "long", year: "numeric", month: "long", day: "numeric",
+        }),
+        hora: formatearHora(horarioSeleccionado.inicio),
+        telefonoEstudio: "3764813696",
+      };
+      sessionStorage.setItem("reservaExitosa", JSON.stringify(datosParaWhatsApp));
+      const resPago = await fetch("/api/pago/crear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reservaId: data.reservaId, total: data.total, sena: data.sena, cliente }),
+      });
+      const dataPago = await resPago.json();
+      if (!dataPago.ok) {
+        setError(dataPago.mensaje || "Error al crear pago");
+        return;
+      }
+      if (dataPago.initPoint) window.location.href = dataPago.initPoint;
+      else setError("No se pudo generar el enlace de pago");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error desconocido");
     } finally {
@@ -294,31 +235,64 @@ export default function ReservaForm({
   };
 
   if (reservaExitosa) {
+    const { metodo, sena: senaR, total: totalR, reservaId } = reservaExitosa;
+    const waLink = `https://wa.me/543764813696?text=${encodeURIComponent(
+      `Hola! Reservé el turno ${reservaId}. ${metodo === "transferencia" ? `Adjunto comprobante de transferencia de $${senaR}.` : "Confirmo mi reserva."}`,
+    )}`;
     return (
       <div className="max-w-2xl mx-auto bg-white rounded-xl p-8 shadow-md text-center">
-        <div className="text-6xl mb-4">🎉</div>
+        <div className="text-6xl mb-4">{metodo === "sin_sena" ? "🎉" : metodo === "transferencia" ? "🏦" : "💵"}</div>
         <h2 className="text-2xl font-bold text-gray-800 mb-2">
-          ¡Reserva confirmada!
+          {metodo === "sin_sena" ? "¡Turno confirmado!" : metodo === "transferencia" ? "Reservá transferiendo la seña" : "Reservado · pagás en el local"}
         </h2>
         <p className="text-gray-600 mb-4">
-          Tu turno fue bloqueado por 10 minutos.
+          {metodo === "sin_sena"
+            ? "Tu turno quedó fijo al instante, sin seña. La dueña puede contactarte."
+            : metodo === "transferencia"
+              ? "Transferí la seña y enviá el comprobante. La dueña confirma al ver el dinero."
+              : "Tu turno quedó reservado. Aboná al llegar; la dueña confirma al cobrar."}
         </p>
-        <div
-          className="rounded-lg p-4 mb-4"
-          style={{ backgroundColor: `${colores.primario}15` }}
-        >
+
+        {metodo === "transferencia" && (
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 mb-4 text-left text-sm text-gray-700">
+            {cobro.titular && <p className="mb-1"><strong>Titular:</strong> {cobro.titular}</p>}
+            {cobro.alias && (
+              <p className="mb-1 flex items-center gap-2">
+                <strong>Alias:</strong> <code>{cobro.alias}</code>
+                <button type="button" onClick={() => copiar(cobro.alias, "alias")} className="rounded border border-gray-300 px-2 py-0.5 text-xs hover:border-pink-400">
+                  {copiado === "alias" ? "¡Copiado!" : "Copiar"}
+                </button>
+              </p>
+            )}
+            {cobro.cbu && (
+              <p className="mb-1 flex items-center gap-2">
+                <strong>CBU/CVU:</strong> <code>{cobro.cbu}</code>
+                <button type="button" onClick={() => copiar(cobro.cbu, "cbu")} className="rounded border border-gray-300 px-2 py-0.5 text-xs hover:border-pink-400">
+                  {copiado === "cbu" ? "¡Copiado!" : "Copiar"}
+                </button>
+              </p>
+            )}
+            <p className="mt-2"><strong>Monto de la seña:</strong> ${senaR.toLocaleString("es-AR")}</p>
+          </div>
+        )}
+
+        <div className="rounded-lg p-4 mb-4" style={{ backgroundColor: `${colores.primario}15` }}>
           <p className="text-sm text-gray-600">Total:</p>
-          <p className="text-2xl font-bold" style={{ color: colores.primario }}>
-            ${reservaExitosa.total.toLocaleString("es-AR")}
-          </p>
-          <p className="text-sm text-gray-600 mt-2">Seña a pagar:</p>
-          <p className="text-xl font-bold" style={{ color: colores.primario }}>
-            ${reservaExitosa.sena.toLocaleString("es-AR")}
-          </p>
+          <p className="text-2xl font-bold" style={{ color: colores.primario }}>${totalR.toLocaleString("es-AR")}</p>
+          {metodo !== "sin_sena" && (
+            <>
+              <p className="text-sm text-gray-600 mt-2">Seña:</p>
+              <p className="text-xl font-bold" style={{ color: colores.primario }}>${senaR.toLocaleString("es-AR")}</p>
+            </>
+          )}
         </div>
-        <p className="text-xs text-gray-500">
-          ID de reserva: {reservaExitosa.reservaId}
-        </p>
+
+        {metodo !== "sin_sena" && (
+          <a href={waLink} target="_blank" rel="noopener noreferrer" className="block w-full bg-green-500 text-center text-white py-3 rounded-lg font-semibold hover:bg-green-600 mb-3">
+            {metodo === "transferencia" ? "Enviar comprobante por WhatsApp" : "Avisar por WhatsApp"}
+          </a>
+        )}
+        <p className="text-xs text-gray-500">ID de reserva: {reservaId}</p>
       </div>
     );
   }
@@ -327,9 +301,7 @@ export default function ReservaForm({
     <div className="grid md:grid-cols-3 gap-6">
       <div className="md:col-span-2 space-y-6">
         <section className="bg-white p-6 rounded-xl shadow-md">
-          <h2 className="text-2xl font-semibold mb-4 text-gray-800">
-            1. Elegí tus servicios
-          </h2>
+          <h2 className="text-2xl font-semibold mb-4 text-gray-800">1. Elegí tus servicios</h2>
           <ListaServicios
             servicios={servicios}
             combos={combos}
@@ -340,70 +312,44 @@ export default function ReservaForm({
         </section>
 
         <section className="bg-white p-6 rounded-xl shadow-md">
-          <h2 className="text-2xl font-semibold mb-4 text-gray-800">
-            2. Elegí el día y horario
-          </h2>
+          <h2 className="text-2xl font-semibold mb-4 text-gray-800">2. Elegí el día y horario</h2>
           <div className="space-y-4">
-            {/* ✅ Pasamos los estados de configuración al calendario */}
             <Calendario
               fechaSeleccionada={fecha}
               onChange={cargarHorariosDelDia}
               horariosDisponibles={horariosAdmin}
               excepciones={excepcionesAdmin}
             />
-
             {minutos > 0 && fecha && (
-              <div
-                className="rounded-lg p-4 border"
-                style={{
-                  backgroundColor: `${colores.secundario}10`,
-                  borderColor: `${colores.secundario}30`,
-                }}
-              >
-                <p
-                  className="text-sm font-medium mb-2"
-                  style={{ color: colores.secundario }}
-                >
+              <div className="rounded-lg p-4 border" style={{ backgroundColor: `${colores.secundario}10`, borderColor: `${colores.secundario}30` }}>
+                <p className="text-sm font-medium mb-2" style={{ color: colores.secundario }}>
                   ⏱️ Duración total: {minutos} minutos
                 </p>
-
-                {/* ✅ Usamos horariosSlots en lugar de horariosDisponibles aquí */}
                 {horariosSlots.length > 0 ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {horariosSlots.map((horario, idx) => {
-                      const estaSeleccionado =
-                        horarioSeleccionado?.inicio === horario.inicio;
+                      const estaSeleccionado = horarioSeleccionado?.inicio === horario.inicio;
                       return (
                         <button
                           key={idx}
                           type="button"
-                          onClick={() => seleccionarHorario(horario)}
+                          onClick={() => setHorarioSeleccionado(horario)}
                           className="p-3 rounded-lg border-2 text-sm font-medium transition-all hover:opacity-90"
                           style={{
-                            borderColor: estaSeleccionado
-                              ? colores.primario
-                              : "#e5e7eb",
-                            backgroundColor: estaSeleccionado
-                              ? colores.primario
-                              : "white",
+                            borderColor: estaSeleccionado ? colores.primario : "#e5e7eb",
+                            backgroundColor: estaSeleccionado ? colores.primario : "white",
                             color: estaSeleccionado ? "white" : "#374151",
                           }}
                         >
-                          <div className="font-semibold">
-                            {formatearHora(horario.inicio)}
-                          </div>
-                          <div className="text-xs mt-1">
-                            hasta {formatearHora(horario.fin)}
-                          </div>
+                          <div className="font-semibold">{formatearHora(horario.inicio)}</div>
+                          <div className="text-xs mt-1">hasta {formatearHora(horario.fin)}</div>
                         </button>
                       );
                     })}
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <p className="text-sm text-gray-500 text-center py-2">
-                      😔 No hay horarios disponibles para esta fecha
-                    </p>
+                    <p className="text-sm text-gray-500 text-center py-2">😔 No hay horarios disponibles para esta fecha</p>
                     <SolicitudTurno
                       estudioId={estudioId}
                       servicioIds={serviciosElegidos}
@@ -420,12 +366,7 @@ export default function ReservaForm({
         </section>
 
         <section className="bg-white p-6 rounded-xl shadow-md">
-          <h2
-            className="text-2xl font-semibold mb-4"
-            style={{ color: colores.primario }}
-          >
-            3. Tus datos
-          </h2>
+          <h2 className="text-2xl font-semibold mb-4" style={{ color: colores.primario }}>3. Tus datos</h2>
           <FormCliente cliente={cliente} onChange={setCliente} />
         </section>
       </div>
@@ -437,7 +378,7 @@ export default function ReservaForm({
             total={total}
             sena={sena}
             minutos={minutos}
-            requiereSena={true}
+            requiereSena={cobro.metodo === "mp"}
             fecha={fecha}
             horario={horarioSeleccionado}
             cliente={cliente}

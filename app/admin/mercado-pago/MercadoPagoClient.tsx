@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import AdminHeader from "@/components/admin/AdminHeader";
 import { useTema } from "@/lib/admin/tema";
 import Link from "next/link";
@@ -12,6 +12,7 @@ type Props = {
   alerta: string | null;
   historial: { evento: string; creado_en: string }[];
   aviso: string | null;
+  children?: ReactNode;
 };
 
 const ICONO_EVENTO: Record<string, string> = {
@@ -35,6 +36,7 @@ export default function MercadoPagoClient({
   alerta,
   historial,
   aviso,
+  children,
 }: Props) {
   const tema = useTema();
   const [cargando, setCargando] = useState(false);
@@ -75,6 +77,8 @@ export default function MercadoPagoClient({
             },
           ]}
         />
+
+        {children}
 
         {/* 🚨 HARDENING 4: alerta de reconexión */}
         {alerta === "reconectar" && (

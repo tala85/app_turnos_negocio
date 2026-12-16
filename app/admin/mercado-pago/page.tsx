@@ -36,39 +36,32 @@ export default async function MercadoPagoPage({
       : null;
 
   return (
-    <>
-      <div className="bg-zinc-950 px-4 pt-6">
-        <div className="mx-auto w-full max-w-4xl">
-          <AvisoComisionesMP />
-        </div>
+    <MercadoPagoClient
+      conectado={Boolean(data?.mp_access_token)}
+      mpUserId={data?.mp_user_id ?? null}
+      expira={data?.mp_token_expira ?? null}
+      alerta={data?.mp_alerta ?? null}
+      historial={(historial ?? []).map((h) => ({
+        evento: h.evento,
+        creado_en: h.creado_en,
+      }))}
+      aviso={aviso}
+    >
+      <div className="mt-6 space-y-6">
+        <AvisoComisionesMP />
+        <MetodoCobroClient
+          inicial={{
+            metodo_cobro: (data?.metodo_cobro ?? "mp") as
+              | "mp"
+              | "transferencia"
+              | "efectivo"
+              | "sin_sena",
+            alias_transferencia: data?.alias_transferencia ?? null,
+            cbu_cvu: data?.cbu_cvu ?? null,
+            titular_transferencia: data?.titular_transferencia ?? null,
+          }}
+        />
       </div>
-      <MercadoPagoClient
-        conectado={Boolean(data?.mp_access_token)}
-        mpUserId={data?.mp_user_id ?? null}
-        expira={data?.mp_token_expira ?? null}
-        alerta={data?.mp_alerta ?? null}
-        historial={(historial ?? []).map((h) => ({
-          evento: h.evento,
-          creado_en: h.creado_en,
-        }))}
-        aviso={aviso}
-      />
-      <div className="bg-zinc-950 px-4 pb-10">
-        <div className="mx-auto w-full max-w-4xl">
-          <MetodoCobroClient
-            inicial={{
-              metodo_cobro: (data?.metodo_cobro ?? "mp") as
-                | "mp"
-                | "transferencia"
-                | "efectivo"
-                | "sin_sena",
-              alias_transferencia: data?.alias_transferencia ?? null,
-              cbu_cvu: data?.cbu_cvu ?? null,
-              titular_transferencia: data?.titular_transferencia ?? null,
-            }}
-          />
-        </div>
-      </div>
-    </>
+    </MercadoPagoClient>
   );
 }
